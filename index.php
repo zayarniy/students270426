@@ -10,13 +10,19 @@ if (!isAuthenticated()) {
 // Ссылки на модули (можно редактировать вручную)
 $modules = [
     [
-        'name' => 'Управление студентами',
-        'description' => 'Добавление, удаление и редактирование студентов',
-        'icon' => '👥',
-        'url' => 'students_management.php',
-        'color' => '#4CAF50'
+        'name' => 'Иконки по событиям',
+        'description' => 'Назначение иконок студентам за конкретные события',
+        'icon' => '🏅',
+        'url' => 'assign_icons_by_event.php',
+        'color' => '#FF5722'
     ],
-    // В массиве $modules в файле index.php добавьте:
+    [
+        'name' => 'Календарь событий',
+        'description' => 'Управление событиями для групп',
+        'icon' => '📅',
+        'url' => 'events_management.php',
+        'color' => '#FF9800'
+    ],
     [
         'name' => 'Управление группами',
         'description' => 'Создание и редактирование групп студентов',
@@ -25,25 +31,19 @@ $modules = [
         'color' => '#FF9800'
     ],
     [
-        'name' => 'Иконки по событиям',
-        'description' => 'Назначение иконок студентам за конкретные события',
-        'icon' => '🏅',
-        'url' => 'assign_icons_by_event.php',
-        'color' => '#FF5722'
-    ],
-    [
         'name' => 'Назначение иконок',
         'description' => 'Назначение и удаление иконок студентам',
         'icon' => '🏆',
         'url' => 'assign_icons.php',
         'color' => '#9C27B0'
     ],
+
     [
-        'name' => 'Календарь событий',
-        'description' => 'Управление событиями для групп',
-        'icon' => '📅',
-        'url' => 'event_management.php',
-        'color' => '#FF9800'
+        'name' => 'Управление студентами',
+        'description' => 'Добавление, удаление и редактирование студентов',
+        'icon' => '👥',
+        'url' => 'students_management.php',
+        'color' => '#4CAF50'
     ],
     [
         'name' => 'Управление иконками',

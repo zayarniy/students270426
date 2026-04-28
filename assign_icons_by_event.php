@@ -101,20 +101,44 @@ if ($selectedGroup > 0) {
     }
 }
 
+// Получение всех иконок студентов (общие, не привязанные к событиям)
+$studentGeneralIcons = [];
+if (!empty($students)) {
+    $studentIds = array_column($students, 'id');
+    $placeholders = implode(',', array_fill(0, count($studentIds), '?'));
+    try {
+        $stmt = $pdo->prepare("
+            SELECT sih.student_id, sih.icon_id, i.unicode_char, i.name, i.color 
+            FROM student_icons_history sih
+            JOIN icons i ON sih.icon_id = i.id
+            WHERE sih.student_id IN ($placeholders) AND sih.event_id IS NULL
+            ORDER BY i.sort_order ASC
+        ");
+        $stmt->execute($studentIds);
+        $results = $stmt->fetchAll();
+        foreach ($results as $row) {
+            $studentGeneralIcons[$row['student_id']][] = $row;
+        }
+    } catch (PDOException $e) {
+        // Игнорируем ошибки
+    }
+}
+
 // Получение назначенных иконок для событий
 $assignedIcons = [];
 if (!empty($students) && !empty($events)) {
     $eventIds = array_column($events, 'id');
     $studentIds = array_column($students, 'id');
-    $placeholders = implode(',', array_fill(0, count($eventIds), '?'));
+    $placeholdersEvents = implode(',', array_fill(0, count($eventIds), '?'));
+    $placeholdersStudents = implode(',', array_fill(0, count($studentIds), '?'));
     
     try {
         $stmt = $pdo->prepare("
             SELECT sih.student_id, sih.icon_id, sih.event_id, i.unicode_char, i.name, i.color 
             FROM student_icons_history sih
             JOIN icons i ON sih.icon_id = i.id
-            WHERE sih.student_id IN (" . implode(',', array_fill(0, count($studentIds), '?')) . ") 
-            AND sih.event_id IN ($placeholders)
+            WHERE sih.student_id IN ($placeholdersStudents) 
+            AND sih.event_id IN ($placeholdersEvents)
         ");
         $params = array_merge($studentIds, $eventIds);
         $stmt->execute($params);
@@ -134,16 +158,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     
     $student_id = intval($_POST['student_id'] ?? 0);
     $icon_id = intval($_POST['icon_id'] ?? 0);
-    $event_id = intval($_POST['event_id'] ?? 0);
+    $event_id = isset($_POST['event_id']) && $_POST['event_id'] !== '' ? intval($_POST['event_id']) : null;
     
     if ($_POST['action'] === 'assign') {
         try {
-            $stmt = $pdo->prepare("SELECT id FROM student_icons_history WHERE student_id = ? AND icon_id = ? AND event_id = ?");
-            $stmt->execute([$student_id, $icon_id, $event_id]);
+            $stmt = $pdo->prepare("SELECT id FROM student_icons_history WHERE student_id = ? AND icon_id = ? AND " . ($event_id ? "event_id = ?" : "event_id IS NULL"));
+            if ($event_id) {
+                $stmt->execute([$student_id, $icon_id, $event_id]);
+            } else {
+                $stmt->execute([$student_id, $icon_id]);
+            }
+            
             if (!$stmt->fetch()) {
-                $stmt = $pdo->prepare("INSERT INTO student_icons_history (student_id, icon_id, event_id, assigned_by) VALUES (?, ?, ?, ?)");
-                $stmt->execute([$student_id, $icon_id, $event_id, $_SESSION['user_name'] ?? 'Admin']);
-                echo json_encode(['success' => true, 'action' => 'assigned']);
+                if ($event_id) {
+                    $stmt = $pdo->prepare("INSERT INTO student_icons_history (student_id, icon_id, event_id, assigned_by) VALUES (?, ?, ?, ?)");
+                    $stmt->execute([$student_id, $icon_id, $event_id, $_SESSION['user_name'] ?? 'Admin']);
+                } else {
+                    $stmt = $pdo->prepare("INSERT INTO student_icons_history (student_id, icon_id, assigned_by) VALUES (?, ?, ?)");
+                    $stmt->execute([$student_id, $icon_id, $_SESSION['user_name'] ?? 'Admin']);
+                }
+                echo json_encode(['success' => true, 'action' => 'assigned', 'event_id' => $event_id]);
             } else {
                 echo json_encode(['success' => false, 'message' => 'Иконка уже назначена']);
             }
@@ -155,9 +189,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     
     if ($_POST['action'] === 'remove') {
         try {
-            $stmt = $pdo->prepare("DELETE FROM student_icons_history WHERE student_id = ? AND icon_id = ? AND event_id = ?");
-            $stmt->execute([$student_id, $icon_id, $event_id]);
-            echo json_encode(['success' => true, 'action' => 'removed']);
+            if ($event_id) {
+                $stmt = $pdo->prepare("DELETE FROM student_icons_history WHERE student_id = ? AND icon_id = ? AND event_id = ?");
+                $stmt->execute([$student_id, $icon_id, $event_id]);
+            } else {
+                $stmt = $pdo->prepare("DELETE FROM student_icons_history WHERE student_id = ? AND icon_id = ? AND event_id IS NULL");
+                $stmt->execute([$student_id, $icon_id]);
+            }
+            echo json_encode(['success' => true, 'action' => 'removed', 'event_id' => $event_id]);
         } catch (PDOException $e) {
             echo json_encode(['success' => false, 'message' => $e->getMessage()]);
         }
@@ -165,37 +204,38 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     }
 }
 
-// AJAX получение иконок для студента по событию
-if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student_id']) && isset($_GET['event_id'])) {
+// AJAX получение иконок
+if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student_id'])) {
     header('Content-Type: application/json');
     $studentId = intval($_GET['student_id']);
-    $eventId = intval($_GET['event_id']);
+    $eventId = isset($_GET['event_id']) && $_GET['event_id'] !== '' ? intval($_GET['event_id']) : null;
+    
     try {
-        $stmt = $pdo->prepare("
-            SELECT sih.icon_id, i.unicode_char, i.name, i.color 
-            FROM student_icons_history sih
-            JOIN icons i ON sih.icon_id = i.id
-            WHERE sih.student_id = ? AND sih.event_id = ?
-            ORDER BY i.sort_order ASC
-        ");
-        $stmt->execute([$studentId, $eventId]);
+        if ($eventId) {
+            $stmt = $pdo->prepare("
+                SELECT sih.icon_id, i.unicode_char, i.name, i.color 
+                FROM student_icons_history sih
+                JOIN icons i ON sih.icon_id = i.id
+                WHERE sih.student_id = ? AND sih.event_id = ?
+                ORDER BY i.sort_order ASC
+            ");
+            $stmt->execute([$studentId, $eventId]);
+        } else {
+            $stmt = $pdo->prepare("
+                SELECT sih.icon_id, i.unicode_char, i.name, i.color 
+                FROM student_icons_history sih
+                JOIN icons i ON sih.icon_id = i.id
+                WHERE sih.student_id = ? AND sih.event_id IS NULL
+                ORDER BY i.sort_order ASC
+            ");
+            $stmt->execute([$studentId]);
+        }
         $icons = $stmt->fetchAll();
         echo json_encode($icons);
     } catch (PDOException $e) {
         echo json_encode([]);
     }
     exit;
-}
-
-// Получение информации о назначенных иконках для ячеек
-$cellData = [];
-foreach ($students as $student) {
-    foreach ($events as $event) {
-        $key = $student['id'] . '_' . $event['id'];
-        $cellData[$key] = isset($assignedIcons[$student['id']][$event['id']]) 
-            ? $assignedIcons[$student['id']][$event['id']] 
-            : [];
-    }
 }
 ?>
 <!DOCTYPE html>
@@ -353,14 +393,39 @@ foreach ($students as $student) {
             cursor: pointer;
         }
         
-        /* Таблица */
-        .table-container {
+        /* Контейнер таблицы с горизонтальным скроллом */
+        .table-wrapper {
             background: white;
             border-radius: 16px;
-            overflow-x: auto;
             box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+            overflow-x: auto;
+            overflow-y: visible;
+            -webkit-overflow-scrolling: touch;
+            position: relative;
         }
         
+        /* Стилизация полосы прокрутки */
+        .table-wrapper::-webkit-scrollbar {
+            height: 10px;
+            background-color: #f1f1f1;
+            border-radius: 10px;
+        }
+        
+        .table-wrapper::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 10px;
+        }
+        
+        .table-wrapper::-webkit-scrollbar-thumb {
+            background: #667eea;
+            border-radius: 10px;
+        }
+        
+        .table-wrapper::-webkit-scrollbar-thumb:hover {
+            background: #5a67d8;
+        }
+        
+        /* Таблица */
         .event-table {
             width: 100%;
             border-collapse: collapse;
@@ -374,39 +439,171 @@ foreach ($students as $student) {
             font-size: 0.85rem;
             border-bottom: 2px solid #e0e0e0;
             text-align: center;
+            vertical-align: top;
+            position: sticky;
+            top: 0;
+            background: #f8f9fa;
+            z-index: 10;
         }
         
         .event-table td {
             padding: 0.8rem;
             border-bottom: 1px solid #f0f0f0;
-            vertical-align: middle;
-            text-align: center;
+            vertical-align: top;
+        }
+        
+        /* Первый столбец (студенты) фиксированный */
+        .event-table th:first-child,
+        .event-table td:first-child {
+            position: sticky;
+            left: 0;
+            background: white;
+            z-index: 5;
+        }
+        
+        .event-table th:first-child {
+            background: #f8f9fa;
+            z-index: 15;
+        }
+        
+        .event-table td:first-child {
+            background: #fafafa;
+            border-right: 2px solid #e0e0e0;
         }
         
         .student-cell {
-            text-align: left !important;
-            min-width: 180px;
-            background: #fafafa;
-            font-weight: 500;
+            min-width: 220px;
+        }
+        
+        .student-info {
+            padding: 0.5rem;
         }
         
         .student-name {
             font-size: 0.95rem;
+            font-weight: 600;
+            margin-bottom: 5px;
         }
         
         .student-patronymic {
             font-size: 0.7rem;
             color: #888;
+            margin-bottom: 8px;
+        }
+        
+        .student-general-icons {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-top: 8px;
+            padding-top: 8px;
+            border-top: 1px dashed #ddd;
+            align-items: center;
+        }
+        
+        .student-general-title {
+            font-size: 0.7rem;
+            color: #888;
+            margin-right: 5px;
+        }
+        
+        .general-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            background: #e8eaf6;
+            border-radius: 20px;
+            padding: 5px 10px;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: all 0.2s;
+            position: relative;
+        }
+        
+        .general-icon:active {
+            transform: scale(0.95);
+        }
+        
+        .general-icon:hover {
+            background: #d0d4f0;
+        }
+        
+        /* Индикатор скролла */
+        .scroll-indicator {
+            display: none;
+            text-align: center;
+            padding: 8px;
+            background: #f8f9fa;
+            border-radius: 8px;
+            margin-top: 10px;
+            font-size: 0.75rem;
+            color: #667eea;
+            gap: 10px;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        .scroll-indicator.active {
+            display: flex;
+        }
+        
+        .scroll-arrow {
+            cursor: pointer;
+            background: #e8eaf6;
+            padding: 4px 12px;
+            border-radius: 20px;
+            transition: all 0.2s;
+        }
+        
+        .scroll-arrow:active {
+            transform: scale(0.95);
+        }
+        
+        /* Всплывающая подсказка */
+        .tooltip-text {
+            visibility: hidden;
+            background-color: #333;
+            color: #fff;
+            text-align: center;
+            border-radius: 6px;
+            padding: 4px 8px;
+            position: absolute;
+            z-index: 1000;
+            bottom: 125%;
+            left: 50%;
+            transform: translateX(-50%);
+            white-space: nowrap;
+            font-size: 0.7rem;
+            opacity: 0;
+            transition: opacity 0.3s;
+            pointer-events: none;
+        }
+        
+        .tooltip-text::after {
+            content: "";
+            position: absolute;
+            top: 100%;
+            left: 50%;
+            transform: translateX(-50%);
+            border-width: 5px;
+            border-style: solid;
+            border-color: #333 transparent transparent transparent;
+        }
+        
+        [data-tooltip]:hover .tooltip-text {
+            visibility: visible;
+            opacity: 1;
         }
         
         .event-header-cell {
-            min-width: 120px;
+            min-width: 130px;
         }
         
         .event-date {
-            font-size: 0.8rem;
+            font-size: 0.75rem;
             color: #667eea;
             font-weight: normal;
+            margin-top: 4px;
         }
         
         .event-title {
@@ -417,13 +614,14 @@ foreach ($students as $student) {
         .event-time {
             font-size: 0.7rem;
             color: #888;
+            margin-top: 2px;
         }
         
         /* Ячейка с иконками */
         .icons-cell {
             display: flex;
             flex-wrap: wrap;
-            gap: 6px;
+            gap: 8px;
             justify-content: center;
             align-items: center;
             min-height: 60px;
@@ -432,26 +630,32 @@ foreach ($students as $student) {
         .assigned-icon {
             display: inline-flex;
             align-items: center;
-            gap: 4px;
+            justify-content: center;
             background: #e8eaf6;
-            padding: 5px 10px;
             border-radius: 25px;
-            font-size: 0.8rem;
+            padding: 6px 12px;
+            font-size: 1.1rem;
             cursor: pointer;
             transition: all 0.2s;
             border: 1px solid #667eea;
+            position: relative;
         }
         
         .assigned-icon:active {
             transform: scale(0.95);
         }
         
+        .assigned-icon:hover {
+            background: #ffebee;
+            border-color: #f44336;
+        }
+        
         .add-icon-btn {
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            width: 32px;
-            height: 32px;
+            width: 34px;
+            height: 34px;
             background: #f0f0f0;
             border: 1px dashed #ccc;
             border-radius: 25px;
@@ -459,11 +663,17 @@ foreach ($students as $student) {
             color: #667eea;
             cursor: pointer;
             transition: all 0.2s;
+            position: relative;
         }
         
         .add-icon-btn:active {
             transform: scale(0.95);
             background: #e8eaf6;
+        }
+        
+        .add-icon-btn:hover {
+            background: #e8eaf6;
+            border-color: #667eea;
         }
         
         /* Модальное окно выбора иконок */
@@ -536,18 +746,19 @@ foreach ($students as $student) {
         
         .icons-selector {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+            grid-template-columns: repeat(auto-fill, minmax(70px, 1fr));
             gap: 10px;
         }
         
         .selector-icon {
             background: #f8f9fa;
             border: 1px solid #e0e0e0;
-            border-radius: 12px;
-            padding: 10px 5px;
+            border-radius: 16px;
+            padding: 12px 5px;
             text-align: center;
             cursor: pointer;
             transition: all 0.2s;
+            position: relative;
         }
         
         .selector-icon:active {
@@ -559,15 +770,13 @@ foreach ($students as $student) {
             border-color: #667eea;
         }
         
-        .selector-emoji {
-            font-size: 1.8rem;
-            display: block;
+        .selector-icon:hover {
+            background: #e8eaf6;
         }
         
-        .selector-name {
-            font-size: 0.7rem;
-            color: #666;
-            margin-top: 5px;
+        .selector-emoji {
+            font-size: 2rem;
+            display: block;
         }
         
         .empty-state {
@@ -622,6 +831,9 @@ foreach ($students as $student) {
             color: #666;
             margin-top: 1rem;
             text-align: center;
+            padding: 12px;
+            background: #f8f9fa;
+            border-radius: 12px;
         }
         
         @media (max-width: 768px) {
@@ -632,8 +844,18 @@ foreach ($students as $student) {
                 font-size: 0.85rem;
             }
             .assigned-icon {
-                font-size: 0.7rem;
-                padding: 3px 8px;
+                padding: 4px 8px;
+                font-size: 0.9rem;
+            }
+            .general-icon {
+                padding: 4px 8px;
+                font-size: 0.9rem;
+            }
+            .event-header-cell {
+                min-width: 110px;
+            }
+            .student-cell {
+                min-width: 180px;
             }
         }
     </style>
@@ -703,8 +925,8 @@ foreach ($students as $student) {
                 <a href="events_management.php?group_id=<?php echo $selectedGroup; ?>" class="btn btn-primary mt-3">Создать событие</a>
             </div>
         <?php else: ?>
-            <!-- Таблица событий и студентов -->
-            <div class="table-container">
+            <!-- Обертка с горизонтальным скроллом -->
+            <div class="table-wrapper" id="tableWrapper">
                 <table class="event-table">
                     <thead>
                         <tr>
@@ -722,30 +944,65 @@ foreach ($students as $student) {
                     </thead>
                     <tbody>
                         <?php foreach ($students as $student): ?>
-                            <tr id="student-row-<?php echo $student['id']; ?>">
+                            <tr id="student-row-<?php echo $student['id']; ?>" data-student-id="<?php echo $student['id']; ?>">
                                 <td class="student-cell">
-                                    <div class="student-name">
-                                        <?php echo htmlspecialchars($student['last_name'] . ' ' . $student['first_name']); ?>
+                                    <div class="student-info">
+                                        <div class="student-name">
+                                            <?php echo htmlspecialchars($student['last_name'] . ' ' . $student['first_name']); ?>
+                                        </div>
+                                        <?php if ($student['patronymic']): ?>
+                                            <div class="student-patronymic"><?php echo htmlspecialchars($student['patronymic']); ?></div>
+                                        <?php endif; ?>
+                                        
+                                        <!-- Общие иконки студента -->
+                                        <div class="student-general-icons" id="general-icons-<?php echo $student['id']; ?>">
+                                            <span class="student-general-title">📌 Постоянные:</span>
+                                            <?php if (isset($studentGeneralIcons[$student['id']]) && count($studentGeneralIcons[$student['id']]) > 0): ?>
+                                                <?php foreach ($studentGeneralIcons[$student['id']] as $icon): ?>
+                                                    <span class="general-icon" data-tooltip="<?php echo htmlspecialchars($icon['name']); ?>" 
+                                                          onclick="event.stopPropagation(); removeGeneralIcon(<?php echo $student['id']; ?>, <?php echo $icon['icon_id']; ?>)">
+                                                        <span style="color: <?php echo htmlspecialchars($icon['color']); ?>">
+                                                            <?php echo htmlspecialchars($icon['unicode_char']); ?>
+                                                        </span>
+                                                        <span class="tooltip-text"><?php echo htmlspecialchars($icon['name']); ?></span>
+                                                    </span>
+                                                <?php endforeach; ?>
+                                            <?php else: ?>
+                                                <span class="general-icon" data-tooltip="Добавить иконку" 
+                                                      onclick="event.stopPropagation(); openGeneralIconSelector(<?php echo $student['id']; ?>)">
+                                                    ➕
+                                                    <span class="tooltip-text">Добавить иконку</span>
+                                                </span>
+                                            <?php endif; ?>
+                                            <span class="general-icon" data-tooltip="Управление иконками" 
+                                                  onclick="event.stopPropagation(); openGeneralIconSelector(<?php echo $student['id']; ?>)">
+                                                ✏️
+                                                <span class="tooltip-text">Управление иконками</span>
+                                            </span>
+                                        </div>
                                     </div>
-                                    <?php if ($student['patronymic']): ?>
-                                        <div class="student-patronymic"><?php echo htmlspecialchars($student['patronymic']); ?></div>
-                                    <?php endif; ?>
                                 </td>
                                 <?php foreach ($events as $event): ?>
                                     <?php 
                                     $cellKey = $student['id'] . '_' . $event['id'];
-                                    $iconsInCell = $cellData[$cellKey] ?? [];
+                                    $iconsInCell = $assignedIcons[$student['id']][$event['id']] ?? [];
                                     ?>
                                     <td id="cell-<?php echo $student['id']; ?>-<?php echo $event['id']; ?>">
                                         <div class="icons-cell" id="icons-cell-<?php echo $student['id']; ?>-<?php echo $event['id']; ?>">
                                             <?php foreach ($iconsInCell as $icon): ?>
-                                                <span class="assigned-icon" onclick="event.stopPropagation(); removeIcon(<?php echo $student['id']; ?>, <?php echo $icon['icon_id']; ?>, <?php echo $event['id']; ?>)">
-                                                    <span style="color: <?php echo htmlspecialchars($icon['color']); ?>"><?php echo htmlspecialchars($icon['unicode_char']); ?></span>
-                                                    <span><?php echo htmlspecialchars($icon['name']); ?></span>
-                                                    <span style="color: #999;">×</span>
+                                                <span class="assigned-icon" data-tooltip="<?php echo htmlspecialchars($icon['name']); ?>" 
+                                                      onclick="event.stopPropagation(); removeIcon(<?php echo $student['id']; ?>, <?php echo $icon['icon_id']; ?>, <?php echo $event['id']; ?>)">
+                                                    <span style="color: <?php echo htmlspecialchars($icon['color']); ?>">
+                                                        <?php echo htmlspecialchars($icon['unicode_char']); ?>
+                                                    </span>
+                                                    <span class="tooltip-text"><?php echo htmlspecialchars($icon['name']); ?></span>
                                                 </span>
                                             <?php endforeach; ?>
-                                            <span class="add-icon-btn" onclick="openIconSelector(<?php echo $student['id']; ?>, <?php echo $event['id']; ?>)">+</span>
+                                            <span class="add-icon-btn" data-tooltip="Добавить иконку" 
+                                                  onclick="openIconSelector(<?php echo $student['id']; ?>, <?php echo $event['id']; ?>)">
+                                                +
+                                                <span class="tooltip-text">Добавить иконку</span>
+                                            </span>
                                         </div>
                                     </td>
                                 <?php endforeach; ?>
@@ -754,8 +1011,19 @@ foreach ($students as $student) {
                     </tbody>
                 </table>
             </div>
+            
+            <!-- Индикатор скролла (показывается только если есть скролл) -->
+            <div class="scroll-indicator" id="scrollIndicator">
+                <span class="scroll-arrow" onclick="scrollTable('left')">◀</span>
+                <span>Прокрутите таблицу вправо →</span>
+                <span class="scroll-arrow" onclick="scrollTable('right')">▶</span>
+            </div>
+            
             <div class="info-text">
-                💡 Нажмите на иконку, чтобы удалить её. Нажмите на +, чтобы назначить новую иконку за это событие.
+                💡 <strong>Постоянные иконки</strong> - отображаются под студентом. Нажмите ✏️ чтобы добавить/удалить.<br>
+                🎯 <strong>Иконки за событие</strong> - нажмите на иконку чтобы удалить, нажмите + чтобы добавить новую.<br>
+                🔍 <strong>Подсказки</strong> - наведите курсор на иконку, чтобы увидеть её название.<br>
+                📜 <strong>Прокрутка</strong> - если событий много, таблицу можно прокручивать горизонтально.
             </div>
         <?php endif; ?>
     </div>
@@ -770,11 +1038,13 @@ foreach ($students as $student) {
             <div class="modal-body">
                 <div class="icons-selector" id="iconsSelector">
                     <?php foreach ($allIcons as $icon): ?>
-                        <div class="selector-icon" data-icon-id="<?php echo $icon['id']; ?>" onclick="selectIconForAssignment(<?php echo $icon['id']; ?>)">
+                        <div class="selector-icon" data-icon-id="<?php echo $icon['id']; ?>" 
+                             data-tooltip="<?php echo htmlspecialchars($icon['name']); ?>"
+                             onclick="selectIconForAssignment(<?php echo $icon['id']; ?>)">
                             <span class="selector-emoji" style="color: <?php echo htmlspecialchars($icon['color']); ?>">
                                 <?php echo htmlspecialchars($icon['unicode_char']); ?>
                             </span>
-                            <span class="selector-name"><?php echo htmlspecialchars($icon['name']); ?></span>
+                            <span class="tooltip-text"><?php echo htmlspecialchars($icon['name']); ?></span>
                         </div>
                     <?php endforeach; ?>
                 </div>
@@ -785,6 +1055,7 @@ foreach ($students as $student) {
     <script>
         let currentStudentId = null;
         let currentEventId = null;
+        let currentMode = 'event';
         let autoRefreshInterval = null;
         
         // Выбор группы
@@ -826,12 +1097,39 @@ foreach ($students as $student) {
             window.location.href = url.toString();
         }
         
-        // Открытие модального окна выбора иконок
+        // Проверка наличия скролла и показ индикатора
+        function checkScroll() {
+            const wrapper = document.getElementById('tableWrapper');
+            const indicator = document.getElementById('scrollIndicator');
+            if (wrapper && indicator) {
+                if (wrapper.scrollWidth > wrapper.clientWidth) {
+                    indicator.classList.add('active');
+                } else {
+                    indicator.classList.remove('active');
+                }
+            }
+        }
+        
+        // Прокрутка таблицы
+        function scrollTable(direction) {
+            const wrapper = document.getElementById('tableWrapper');
+            if (wrapper) {
+                const scrollAmount = wrapper.clientWidth * 0.8;
+                if (direction === 'left') {
+                    wrapper.scrollBy({ left: -scrollAmount, behavior: 'smooth' });
+                } else {
+                    wrapper.scrollBy({ left: scrollAmount, behavior: 'smooth' });
+                }
+            }
+        }
+        
+        // Открытие модального окна выбора иконок для события
         function openIconSelector(studentId, eventId) {
             currentStudentId = studentId;
             currentEventId = eventId;
+            currentMode = 'event';
+            document.getElementById('modalTitle').textContent = 'Выберите иконку для события';
             
-            // Подсвечиваем уже назначенные иконки
             const cell = document.getElementById(`icons-cell-${studentId}-${eventId}`);
             const assignedIcons = cell.querySelectorAll('.assigned-icon');
             const assignedIconIds = [];
@@ -844,27 +1142,45 @@ foreach ($students as $student) {
                 }
             });
             
-            // Обновляем выделение в модальном окне
-            const selectorIcons = document.querySelectorAll('.selector-icon');
-            selectorIcons.forEach(icon => {
-                const iconId = parseInt(icon.getAttribute('data-icon-id'));
-                if (assignedIconIds.includes(iconId)) {
-                    icon.classList.add('selected');
-                } else {
-                    icon.classList.remove('selected');
+            updateSelectorHighlight(assignedIconIds);
+            document.getElementById('iconSelectorModal').classList.add('active');
+        }
+        
+        // Открытие модального окна для общих иконок студента
+        function openGeneralIconSelector(studentId) {
+            currentStudentId = studentId;
+            currentEventId = null;
+            currentMode = 'general';
+            document.getElementById('modalTitle').textContent = 'Выберите постоянную иконку для студента';
+            
+            const generalIconsDiv = document.getElementById(`general-icons-${studentId}`);
+            const assignedIconIds = [];
+            const existingIcons = generalIconsDiv.querySelectorAll('.general-icon');
+            existingIcons.forEach(icon => {
+                const onclickAttr = icon.getAttribute('onclick');
+                if (onclickAttr && onclickAttr.includes('removeGeneralIcon')) {
+                    const match = onclickAttr.match(/removeGeneralIcon\((\d+), (\d+)\)/);
+                    if (match) {
+                        assignedIconIds.push(parseInt(match[2]));
+                    }
                 }
             });
             
+            updateSelectorHighlight(assignedIconIds);
             document.getElementById('iconSelectorModal').classList.add('active');
         }
         
         // Выбор иконки для назначения
         async function selectIconForAssignment(iconId) {
-            await assignIcon(currentStudentId, iconId, currentEventId);
+            if (currentMode === 'event') {
+                await assignIcon(currentStudentId, iconId, currentEventId);
+            } else if (currentMode === 'general') {
+                await assignGeneralIcon(currentStudentId, iconId);
+            }
             closeModal();
         }
         
-        // Назначение иконки
+        // Назначение иконки за событие
         async function assignIcon(studentId, iconId, eventId) {
             try {
                 const formData = new FormData();
@@ -892,7 +1208,35 @@ foreach ($students as $student) {
             }
         }
         
-        // Удаление иконки
+        // Назначение общей иконки студенту
+        async function assignGeneralIcon(studentId, iconId) {
+            try {
+                const formData = new FormData();
+                formData.append('action', 'assign');
+                formData.append('student_id', studentId);
+                formData.append('icon_id', iconId);
+                formData.append('event_id', '');
+                
+                const response = await fetch(window.location.href, {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    await reloadGeneralIcons(studentId);
+                    showToast('✓ Постоянная иконка добавлена');
+                } else {
+                    showToast(result.message || 'Ошибка при назначении', true);
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                showToast('Ошибка сети', true);
+            }
+        }
+        
+        // Удаление иконки за событие
         async function removeIcon(studentId, iconId, eventId) {
             try {
                 const formData = new FormData();
@@ -920,7 +1264,35 @@ foreach ($students as $student) {
             }
         }
         
-        // Перезагрузка ячейки
+        // Удаление общей иконки студента
+        async function removeGeneralIcon(studentId, iconId) {
+            try {
+                const formData = new FormData();
+                formData.append('action', 'remove');
+                formData.append('student_id', studentId);
+                formData.append('icon_id', iconId);
+                formData.append('event_id', '');
+                
+                const response = await fetch(window.location.href, {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    await reloadGeneralIcons(studentId);
+                    showToast('✓ Постоянная иконка удалена');
+                } else {
+                    showToast(result.message || 'Ошибка при удалении', true);
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                showToast('Ошибка сети', true);
+            }
+        }
+        
+        // Перезагрузка ячейки события
         async function reloadCell(studentId, eventId) {
             const cell = document.getElementById(`icons-cell-${studentId}-${eventId}`);
             if (!cell) return;
@@ -934,14 +1306,17 @@ foreach ($students as $student) {
                 let html = '';
                 icons.forEach(icon => {
                     html += `
-                        <span class="assigned-icon" onclick="event.stopPropagation(); removeIcon(${studentId}, ${icon.icon_id}, ${eventId})">
+                        <span class="assigned-icon" data-tooltip="${escapeHtml(icon.name)}" 
+                              onclick="event.stopPropagation(); removeIcon(${studentId}, ${icon.icon_id}, ${eventId})">
                             <span style="color: ${icon.color}">${icon.unicode_char}</span>
-                            <span>${icon.name}</span>
-                            <span style="color: #999;">×</span>
+                            <span class="tooltip-text">${escapeHtml(icon.name)}</span>
                         </span>
                     `;
                 });
-                html += `<span class="add-icon-btn" onclick="openIconSelector(${studentId}, ${eventId})">+</span>`;
+                html += `<span class="add-icon-btn" data-tooltip="Добавить иконку" onclick="openIconSelector(${studentId}, ${eventId})">
+                            +
+                            <span class="tooltip-text">Добавить иконку</span>
+                        </span>`;
                 
                 cell.innerHTML = html;
             } catch (error) {
@@ -951,17 +1326,69 @@ foreach ($students as $student) {
             }
         }
         
-        // Перезагрузка всех ячеек
-        async function reloadAllCells() {
-            const cells = document.querySelectorAll('[id^="icons-cell-"]');
-            for (const cell of cells) {
-                const ids = cell.id.replace('icons-cell-', '').split('-');
-                if (ids.length === 2) {
-                    const studentId = parseInt(ids[0]);
-                    const eventId = parseInt(ids[1]);
-                    await reloadCell(studentId, eventId);
+        // Перезагрузка общих иконок студента
+        async function reloadGeneralIcons(studentId) {
+            const container = document.getElementById(`general-icons-${studentId}`);
+            if (!container) return;
+            
+            try {
+                const response = await fetch(`${window.location.href}&ajax=get_icons&student_id=${studentId}`);
+                const icons = await response.json();
+                
+                let html = '<span class="student-general-title">📌 Постоянные:</span>';
+                
+                if (icons.length > 0) {
+                    icons.forEach(icon => {
+                        html += `
+                            <span class="general-icon" data-tooltip="${escapeHtml(icon.name)}" 
+                                  onclick="event.stopPropagation(); removeGeneralIcon(${studentId}, ${icon.icon_id})">
+                                <span style="color: ${icon.color}">${icon.unicode_char}</span>
+                                <span class="tooltip-text">${escapeHtml(icon.name)}</span>
+                            </span>
+                        `;
+                    });
+                    html += `<span class="general-icon" data-tooltip="Управление иконками" 
+                                  onclick="event.stopPropagation(); openGeneralIconSelector(${studentId})">
+                                ✏️
+                                <span class="tooltip-text">Управление иконками</span>
+                            </span>`;
+                } else {
+                    html += `<span class="general-icon" data-tooltip="Добавить иконку" 
+                                  onclick="event.stopPropagation(); openGeneralIconSelector(${studentId})">
+                                ➕
+                                <span class="tooltip-text">Добавить иконку</span>
+                            </span>`;
+                    html += `<span class="general-icon" data-tooltip="Управление иконками" 
+                                  onclick="event.stopPropagation(); openGeneralIconSelector(${studentId})">
+                                ✏️
+                                <span class="tooltip-text">Управление иконками</span>
+                            </span>`;
                 }
+                
+                container.innerHTML = html;
+            } catch (error) {
+                console.error('Error reloading general icons:', error);
             }
+        }
+        
+        // Обновление выделения в селекторе
+        function updateSelectorHighlight(assignedIconIds) {
+            const selectorIcons = document.querySelectorAll('.selector-icon');
+            selectorIcons.forEach(icon => {
+                const iconId = parseInt(icon.getAttribute('data-icon-id'));
+                if (assignedIconIds.includes(iconId)) {
+                    icon.classList.add('selected');
+                } else {
+                    icon.classList.remove('selected');
+                }
+            });
+        }
+        
+        // Экранирование HTML
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
         }
         
         // Закрытие модального окна
@@ -987,19 +1414,41 @@ foreach ($students as $student) {
             }, 2000);
         }
         
-        // Автоматическое обновление (каждые 15 секунд)
+        // Автоматическое обновление
         function startAutoRefresh() {
             if (autoRefreshInterval) clearInterval(autoRefreshInterval);
             autoRefreshInterval = setInterval(() => {
                 if (document.querySelector('.event-table')) {
-                    reloadAllCells();
+                    refreshAllData();
                 }
             }, 15000);
+        }
+        
+        async function refreshAllData() {
+            const cells = document.querySelectorAll('[id^="icons-cell-"]');
+            for (const cell of cells) {
+                const ids = cell.id.replace('icons-cell-', '').split('-');
+                if (ids.length === 2) {
+                    const studentId = parseInt(ids[0]);
+                    const eventId = parseInt(ids[1]);
+                    await reloadCell(studentId, eventId);
+                }
+            }
+            
+            const studentRows = document.querySelectorAll('[id^="student-row-"]');
+            for (const row of studentRows) {
+                const studentId = parseInt(row.getAttribute('data-student-id'));
+                if (studentId) {
+                    await reloadGeneralIcons(studentId);
+                }
+            }
         }
         
         // Инициализация
         document.addEventListener('DOMContentLoaded', function() {
             startAutoRefresh();
+            setTimeout(checkScroll, 100);
+            window.addEventListener('resize', checkScroll);
         });
         
         // Закрытие модального окна по клику на фон
