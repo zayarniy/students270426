@@ -2,11 +2,19 @@
 // db_config.php - Подключение к базе данных
 session_start();
 
+/*localhost
 $host = '127.0.0.1';
 $port = '3306';
 $dbname = 'students270426';
 $username = 'root';
 $password = '';
+*/
+//server
+$host = '127.0.0.1';
+$port = '3308';
+$dbname = 'host1340522_students270426';
+$username = 'host1340522_user26';
+$password = 'a32d3bd4';
 
 try {
     $pdo = new PDO(

@@ -6,6 +6,55 @@ if (!isAuthenticated()) {
     exit;
 }
 
+// Функция для определения дат семестра
+function getSemesterDates() {
+    $currentDate = new DateTime();
+    $currentYear = intval($currentDate->format('Y'));
+    $currentMonth = intval($currentDate->format('m'));
+    
+    // Семестр начинается либо с 1 января, либо с 1 сентября
+    if ($currentMonth < 9) {
+        // Весенний семестр (январь - август)
+        $startDate = new DateTime("$currentYear-01-01");
+        $endDate = new DateTime("$currentYear-08-31");
+    } else {
+        // Осенний семестр (сентябрь - декабрь)
+        $startDate = new DateTime("$currentYear-09-01");
+        $endDate = new DateTime("$currentYear-12-31");
+    }
+    
+    return [
+        'start' => $startDate->format('Y-m-d'),
+        'end' => $endDate->format('Y-m-d'),
+        'name' => $currentMonth < 9 ? 'Весенний семестр' : 'Осенний семестр'
+    ];
+}
+
+// Функция для определения дат учебного года
+function getAcademicYearDates() {
+    $currentDate = new DateTime();
+    $currentYear = intval($currentDate->format('Y'));
+    $currentMonth = intval($currentDate->format('m'));
+    
+    if ($currentMonth < 9) {
+        // До 1 сентября - учебный год начался в прошлом году
+        $startDate = new DateTime(($currentYear - 1) . "-09-01");
+        $endDate = new DateTime($currentYear . "-06-30");
+        $yearName = ($currentYear - 1) . '/' . $currentYear;
+    } else {
+        // После 1 сентября - учебный год начался в этом году
+        $startDate = new DateTime($currentYear . "-09-01");
+        $endDate = new DateTime(($currentYear + 1) . "-06-30");
+        $yearName = $currentYear . '/' . ($currentYear + 1);
+    }
+    
+    return [
+        'start' => $startDate->format('Y-m-d'),
+        'end' => $endDate->format('Y-m-d'),
+        'name' => $yearName
+    ];
+}
+
 // Получение списка групп
 $groups = [];
 try {
@@ -32,6 +81,10 @@ $dateRange = isset($_GET['date_range']) ? $_GET['date_range'] : 'week';
 $customDateFrom = isset($_GET['date_from']) ? $_GET['date_from'] : '';
 $customDateTo = isset($_GET['date_to']) ? $_GET['date_to'] : '';
 
+// Получаем даты для семестра и учебного года
+$semester = getSemesterDates();
+$academicYear = getAcademicYearDates();
+
 // Вычисление диапазона дат
 $dateFrom = '';
 $dateTo = '';
@@ -54,9 +107,13 @@ switch ($dateRange) {
         $dateFrom = date('Y-m-01');
         $dateTo = date('Y-m-t');
         break;
-    case 'next_month':
-        $dateFrom = date('Y-m-01', strtotime('first day of next month'));
-        $dateTo = date('Y-m-t', strtotime('last day of next month'));
+    case 'semester':
+        $dateFrom = $semester['start'];
+        $dateTo = $semester['end'];
+        break;
+    case 'academic_year':
+        $dateFrom = $academicYear['start'];
+        $dateTo = $academicYear['end'];
         break;
     case 'custom':
         $dateFrom = $customDateFrom;
@@ -429,11 +486,11 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
         .event-table {
             width: 100%;
             border-collapse: collapse;
-            min-width: 800px;
+            min-width: 600px;
         }
         
         .event-table th {
-            padding: 1rem;
+            padding: 0.8rem;
             background: #f8f9fa;
             font-weight: 600;
             font-size: 0.85rem;
@@ -447,64 +504,70 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
         }
         
         .event-table td {
-            padding: 0.8rem;
+            padding: 0.6rem;
             border-bottom: 1px solid #f0f0f0;
             vertical-align: top;
         }
         
-        /* Первый столбец (студенты) фиксированный */
+        /* Первый столбец (студенты) */
         .event-table th:first-child,
         .event-table td:first-child {
             position: sticky;
             left: 0;
             background: white;
             z-index: 5;
+            width: 130px;
+            min-width: 130px;
+            max-width: 130px;
         }
         
         .event-table th:first-child {
             background: #f8f9fa;
             z-index: 15;
+            width: 130px;
+            min-width: 130px;
+            max-width: 130px;
         }
         
         .event-table td:first-child {
             background: #fafafa;
             border-right: 2px solid #e0e0e0;
-        }
-        
-        .student-cell {
-            min-width: 220px;
-        }
-        
-        .student-info {
             padding: 0.5rem;
         }
         
+        .student-cell {
+            width: 130px;
+            min-width: 130px;
+            max-width: 130px;
+        }
+        
+        .student-info {
+            padding: 0;
+        }
+        
         .student-name {
-            font-size: 0.95rem;
+            font-size: 0.85rem;
             font-weight: 600;
-            margin-bottom: 5px;
+            margin-bottom: 3px;
+            word-wrap: break-word;
+            line-height: 1.2;
         }
         
         .student-patronymic {
-            font-size: 0.7rem;
+            font-size: 0.65rem;
             color: #888;
-            margin-bottom: 8px;
+            margin-bottom: 6px;
+            word-wrap: break-word;
         }
         
         .student-general-icons {
             display: flex;
             flex-wrap: wrap;
-            gap: 6px;
-            margin-top: 8px;
-            padding-top: 8px;
+            gap: 4px;
+            margin-top: 6px;
+            padding-top: 6px;
             border-top: 1px dashed #ddd;
             align-items: center;
-        }
-        
-        .student-general-title {
-            font-size: 0.7rem;
-            color: #888;
-            margin-right: 5px;
         }
         
         .general-icon {
@@ -512,9 +575,9 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             align-items: center;
             justify-content: center;
             background: #e8eaf6;
-            border-radius: 20px;
-            padding: 5px 10px;
-            font-size: 1rem;
+            border-radius: 15px;
+            padding: 3px 6px;
+            font-size: 0.8rem;
             cursor: pointer;
             transition: all 0.2s;
             position: relative;
@@ -596,11 +659,11 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
         }
         
         .event-header-cell {
-            min-width: 130px;
+            min-width: 120px;
         }
         
         .event-date {
-            font-size: 0.75rem;
+            font-size: 0.7rem;
             color: #667eea;
             font-weight: normal;
             margin-top: 4px;
@@ -608,11 +671,11 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
         
         .event-title {
             font-weight: 600;
-            font-size: 0.85rem;
+            font-size: 0.8rem;
         }
         
         .event-time {
-            font-size: 0.7rem;
+            font-size: 0.65rem;
             color: #888;
             margin-top: 2px;
         }
@@ -621,10 +684,10 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
         .icons-cell {
             display: flex;
             flex-wrap: wrap;
-            gap: 8px;
+            gap: 6px;
             justify-content: center;
             align-items: center;
-            min-height: 60px;
+            min-height: 50px;
         }
         
         .assigned-icon {
@@ -632,9 +695,9 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             align-items: center;
             justify-content: center;
             background: #e8eaf6;
-            border-radius: 25px;
-            padding: 6px 12px;
-            font-size: 1.1rem;
+            border-radius: 20px;
+            padding: 4px 8px;
+            font-size: 0.9rem;
             cursor: pointer;
             transition: all 0.2s;
             border: 1px solid #667eea;
@@ -654,12 +717,12 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            width: 34px;
-            height: 34px;
+            width: 28px;
+            height: 28px;
             background: #f0f0f0;
             border: 1px dashed #ccc;
-            border-radius: 25px;
-            font-size: 1.2rem;
+            border-radius: 20px;
+            font-size: 1rem;
             color: #667eea;
             cursor: pointer;
             transition: all 0.2s;
@@ -838,24 +901,37 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
         
         @media (max-width: 768px) {
             .event-title {
-                font-size: 0.75rem;
+                font-size: 0.7rem;
             }
             .student-name {
-                font-size: 0.85rem;
+                font-size: 0.75rem;
             }
             .assigned-icon {
-                padding: 4px 8px;
-                font-size: 0.9rem;
+                padding: 3px 6px;
+                font-size: 0.8rem;
             }
             .general-icon {
-                padding: 4px 8px;
-                font-size: 0.9rem;
+                padding: 2px 5px;
+                font-size: 0.7rem;
             }
             .event-header-cell {
+                min-width: 100px;
+            }
+            .event-table th:first-child,
+            .event-table td:first-child {
+                width: 110px;
                 min-width: 110px;
+                max-width: 110px;
             }
             .student-cell {
-                min-width: 180px;
+                width: 110px;
+                min-width: 110px;
+                max-width: 110px;
+            }
+            .add-icon-btn {
+                width: 24px;
+                height: 24px;
+                font-size: 0.9rem;
             }
         }
     </style>
@@ -892,7 +968,8 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
                 <button type="button" class="range-btn <?php echo $dateRange == 'week' ? 'active' : ''; ?>" onclick="setDateRange('week')">📊 Текущая неделя</button>
                 <button type="button" class="range-btn <?php echo $dateRange == 'next_week' ? 'active' : ''; ?>" onclick="setDateRange('next_week')">⏩ Следующая неделя</button>
                 <button type="button" class="range-btn <?php echo $dateRange == 'month' ? 'active' : ''; ?>" onclick="setDateRange('month')">🗓️ Текущий месяц</button>
-                <button type="button" class="range-btn <?php echo $dateRange == 'next_month' ? 'active' : ''; ?>" onclick="setDateRange('next_month')">📆 Следующий месяц</button>
+                <button type="button" class="range-btn <?php echo $dateRange == 'semester' ? 'active' : ''; ?>" onclick="setDateRange('semester')">📖 <?php echo $semester['name']; ?></button>
+                <button type="button" class="range-btn <?php echo $dateRange == 'academic_year' ? 'active' : ''; ?>" onclick="setDateRange('academic_year')">🎓 Учебный год <?php echo $academicYear['name']; ?></button>
                 <button type="button" class="range-btn <?php echo $dateRange == 'custom' ? 'active' : ''; ?>" onclick="showCustomRange()">⚙️ Свой диапазон</button>
             </div>
             
@@ -956,7 +1033,6 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
                                         
                                         <!-- Общие иконки студента -->
                                         <div class="student-general-icons" id="general-icons-<?php echo $student['id']; ?>">
-                                            <span class="student-general-title">📌 Постоянные:</span>
                                             <?php if (isset($studentGeneralIcons[$student['id']]) && count($studentGeneralIcons[$student['id']]) > 0): ?>
                                                 <?php foreach ($studentGeneralIcons[$student['id']] as $icon): ?>
                                                     <span class="general-icon" data-tooltip="<?php echo htmlspecialchars($icon['name']); ?>" 
@@ -1012,7 +1088,7 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
                 </table>
             </div>
             
-            <!-- Индикатор скролла (показывается только если есть скролл) -->
+            <!-- Индикатор скролла -->
             <div class="scroll-indicator" id="scrollIndicator">
                 <span class="scroll-arrow" onclick="scrollTable('left')">◀</span>
                 <span>Прокрутите таблицу вправо →</span>
@@ -1020,10 +1096,11 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             </div>
             
             <div class="info-text">
-                💡 <strong>Постоянные иконки</strong> - отображаются под студентом. Нажмите ✏️ чтобы добавить/удалить.<br>
+                💡 <strong>Общие иконки</strong> - нажмите ✏️ чтобы добавить/удалить.<br>
                 🎯 <strong>Иконки за событие</strong> - нажмите на иконку чтобы удалить, нажмите + чтобы добавить новую.<br>
                 🔍 <strong>Подсказки</strong> - наведите курсор на иконку, чтобы увидеть её название.<br>
-                📜 <strong>Прокрутка</strong> - если событий много, таблицу можно прокручивать горизонтально.
+                📖 <strong>Семестр</strong> - автоматически определяется по текущей дате (весенний: янв-авг, осенний: сен-дек).<br>
+                🎓 <strong>Учебный год</strong> - с 1 сентября по 30 июня следующего года.
             </div>
         <?php endif; ?>
     </div>
@@ -1151,7 +1228,7 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             currentStudentId = studentId;
             currentEventId = null;
             currentMode = 'general';
-            document.getElementById('modalTitle').textContent = 'Выберите постоянную иконку для студента';
+            document.getElementById('modalTitle').textContent = 'Выберите общую иконку для студента';
             
             const generalIconsDiv = document.getElementById(`general-icons-${studentId}`);
             const assignedIconIds = [];
@@ -1226,7 +1303,7 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
                 
                 if (result.success) {
                     await reloadGeneralIcons(studentId);
-                    showToast('✓ Постоянная иконка добавлена');
+                    showToast('✓ Общая иконка добавлена');
                 } else {
                     showToast(result.message || 'Ошибка при назначении', true);
                 }
@@ -1282,7 +1359,7 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
                 
                 if (result.success) {
                     await reloadGeneralIcons(studentId);
-                    showToast('✓ Постоянная иконка удалена');
+                    showToast('✓ Общая иконка удалена');
                 } else {
                     showToast(result.message || 'Ошибка при удалении', true);
                 }
@@ -1335,7 +1412,7 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
                 const response = await fetch(`${window.location.href}&ajax=get_icons&student_id=${studentId}`);
                 const icons = await response.json();
                 
-                let html = '<span class="student-general-title">📌 Постоянные:</span>';
+                let html = '';
                 
                 if (icons.length > 0) {
                     icons.forEach(icon => {
