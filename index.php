@@ -39,25 +39,11 @@ $modules = [
         'color' => '#9C27B0'
     ],
     [
-        'name' => 'Просмотр студентов',
-        'description' => 'Просмотр иконок студентов по группам',
-        'icon' => '👁️',
-        'url' => 'students_view.php',
-        'color' => '#2196F3'
-    ],
-    [
         'name' => 'Календарь событий',
         'description' => 'Управление событиями для групп',
         'icon' => '📅',
         'url' => 'event_management.php',
         'color' => '#FF9800'
-    ],
-    [
-        'name' => 'Назначение иконок',
-        'description' => 'Назначение иконок студентам за события',
-        'icon' => '🏆',
-        'url' => 'assign_icons.php',
-        'color' => '#9C27B0'
     ],
     [
         'name' => 'Управление иконками',
