@@ -1,0 +1,17 @@
+# Защита файла с паролем
+<Files ".admin_password">
+    Order Allow,Deny
+    Deny from all
+</Files>
+
+# Защита конфигурационных файлов
+<Files "config.php">
+    Order Allow,Deny
+    Deny from all
+</Files>
+
+# Включение rewrite
+RewriteEngine On
+
+# Защита от просмотра директорий
+Options -Indexes
