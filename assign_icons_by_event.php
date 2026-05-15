@@ -7,11 +7,12 @@ if (!isAuthenticated()) {
 }
 
 // Функция для определения дат семестра
-function getSemesterDates() {
+function getSemesterDates()
+{
     $currentDate = new DateTime();
     $currentYear = intval($currentDate->format('Y'));
     $currentMonth = intval($currentDate->format('m'));
-    
+
     // Семестр начинается либо с 1 января, либо с 1 сентября
     if ($currentMonth < 9) {
         // Весенний семестр (январь - август)
@@ -22,7 +23,7 @@ function getSemesterDates() {
         $startDate = new DateTime("$currentYear-09-01");
         $endDate = new DateTime("$currentYear-12-31");
     }
-    
+
     return [
         'start' => $startDate->format('Y-m-d'),
         'end' => $endDate->format('Y-m-d'),
@@ -31,11 +32,12 @@ function getSemesterDates() {
 }
 
 // Функция для определения дат учебного года
-function getAcademicYearDates() {
+function getAcademicYearDates()
+{
     $currentDate = new DateTime();
     $currentYear = intval($currentDate->format('Y'));
     $currentMonth = intval($currentDate->format('m'));
-    
+
     if ($currentMonth < 9) {
         // До 1 сентября - учебный год начался в прошлом году
         $startDate = new DateTime(($currentYear - 1) . "-09-01");
@@ -47,7 +49,7 @@ function getAcademicYearDates() {
         $endDate = new DateTime(($currentYear + 1) . "-06-30");
         $yearName = $currentYear . '/' . ($currentYear + 1);
     }
-    
+
     return [
         'start' => $startDate->format('Y-m-d'),
         'end' => $endDate->format('Y-m-d'),
@@ -188,7 +190,7 @@ if (!empty($students) && !empty($events)) {
     $studentIds = array_column($students, 'id');
     $placeholdersEvents = implode(',', array_fill(0, count($eventIds), '?'));
     $placeholdersStudents = implode(',', array_fill(0, count($studentIds), '?'));
-    
+
     try {
         $stmt = $pdo->prepare("
             SELECT sih.student_id, sih.icon_id, sih.event_id, i.unicode_char, i.name, i.color 
@@ -196,11 +198,12 @@ if (!empty($students) && !empty($events)) {
             JOIN icons i ON sih.icon_id = i.id
             WHERE sih.student_id IN ($placeholdersStudents) 
             AND sih.event_id IN ($placeholdersEvents)
+            ORDER BY i.sort_order ASC
         ");
         $params = array_merge($studentIds, $eventIds);
         $stmt->execute($params);
         $results = $stmt->fetchAll();
-        
+
         foreach ($results as $row) {
             $assignedIcons[$row['student_id']][$row['event_id']][] = $row;
         }
@@ -212,11 +215,11 @@ if (!empty($students) && !empty($events)) {
 // Обработка AJAX запросов
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     header('Content-Type: application/json');
-    
+
     $student_id = intval($_POST['student_id'] ?? 0);
     $icon_id = intval($_POST['icon_id'] ?? 0);
     $event_id = isset($_POST['event_id']) && $_POST['event_id'] !== '' ? intval($_POST['event_id']) : null;
-    
+
     if ($_POST['action'] === 'assign') {
         try {
             $stmt = $pdo->prepare("SELECT id FROM student_icons_history WHERE student_id = ? AND icon_id = ? AND " . ($event_id ? "event_id = ?" : "event_id IS NULL"));
@@ -225,7 +228,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             } else {
                 $stmt->execute([$student_id, $icon_id]);
             }
-            
+
             if (!$stmt->fetch()) {
                 if ($event_id) {
                     $stmt = $pdo->prepare("INSERT INTO student_icons_history (student_id, icon_id, event_id, assigned_by) VALUES (?, ?, ?, ?)");
@@ -243,7 +246,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         }
         exit;
     }
-    
+
     if ($_POST['action'] === 'remove') {
         try {
             if ($event_id) {
@@ -266,7 +269,7 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
     header('Content-Type: application/json');
     $studentId = intval($_GET['student_id']);
     $eventId = isset($_GET['event_id']) && $_GET['event_id'] !== '' ? intval($_GET['event_id']) : null;
-    
+
     try {
         if ($eventId) {
             $stmt = $pdo->prepare("
@@ -297,6 +300,7 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
 ?>
 <!DOCTYPE html>
 <html lang="ru">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=yes">
@@ -308,13 +312,13 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             padding: 0;
             box-sizing: border-box;
         }
-        
+
         body {
             background: #f5f5f5;
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
             padding-bottom: 20px;
         }
-        
+
         .header {
             background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
             color: white;
@@ -322,9 +326,9 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             position: sticky;
             top: 0;
             z-index: 1000;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
         }
-        
+
         .header-content {
             max-width: 1400px;
             margin: 0 auto;
@@ -334,7 +338,7 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             flex-wrap: wrap;
             gap: 10px;
         }
-        
+
         .header h1 {
             font-size: 1.3rem;
             margin: 0;
@@ -342,9 +346,9 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             align-items: center;
             gap: 8px;
         }
-        
+
         .back-btn {
-            background: rgba(255,255,255,0.2);
+            background: rgba(255, 255, 255, 0.2);
             border: none;
             color: white;
             padding: 6px 15px;
@@ -352,29 +356,29 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             font-size: 0.85rem;
             text-decoration: none;
         }
-        
+
         .container-custom {
             max-width: 1400px;
             margin: 0 auto;
             padding: 1rem;
         }
-        
+
         /* Выбор группы */
         .group-selector {
             background: white;
             border-radius: 16px;
             padding: 1rem;
             margin-bottom: 1rem;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
         }
-        
+
         .group-buttons {
             display: flex;
             gap: 8px;
             flex-wrap: wrap;
             margin-top: 8px;
         }
-        
+
         .group-btn {
             padding: 8px 16px;
             background: #f0f0f0;
@@ -384,28 +388,28 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             cursor: pointer;
             transition: all 0.2s;
         }
-        
+
         .group-btn.active {
             background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
             color: white;
         }
-        
+
         /* Панель выбора диапазона */
         .date-range-panel {
             background: white;
             border-radius: 16px;
             padding: 1rem;
             margin-bottom: 1rem;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
         }
-        
+
         .range-buttons {
             display: flex;
             gap: 8px;
             flex-wrap: wrap;
             margin-bottom: 15px;
         }
-        
+
         .range-btn {
             padding: 8px 16px;
             background: #f0f0f0;
@@ -415,12 +419,12 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             cursor: pointer;
             transition: all 0.2s;
         }
-        
+
         .range-btn.active {
             background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
             color: white;
         }
-        
+
         .custom-range {
             display: none;
             gap: 10px;
@@ -429,18 +433,18 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             padding-top: 10px;
             border-top: 1px solid #e0e0e0;
         }
-        
+
         .custom-range.active {
             display: flex;
         }
-        
+
         .date-input {
             padding: 8px 12px;
             border: 1px solid #ddd;
             border-radius: 10px;
             font-size: 0.85rem;
         }
-        
+
         .apply-btn {
             padding: 8px 20px;
             background: #667eea;
@@ -449,46 +453,45 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             border-radius: 10px;
             cursor: pointer;
         }
-        
+
         /* Контейнер таблицы с горизонтальным скроллом */
         .table-wrapper {
             background: white;
             border-radius: 16px;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
             overflow-x: auto;
             overflow-y: visible;
             -webkit-overflow-scrolling: touch;
             position: relative;
         }
-        
-        /* Стилизация полосы прокрутки */
+
         .table-wrapper::-webkit-scrollbar {
             height: 10px;
             background-color: #f1f1f1;
             border-radius: 10px;
         }
-        
+
         .table-wrapper::-webkit-scrollbar-track {
             background: #f1f1f1;
             border-radius: 10px;
         }
-        
+
         .table-wrapper::-webkit-scrollbar-thumb {
             background: #667eea;
             border-radius: 10px;
         }
-        
+
         .table-wrapper::-webkit-scrollbar-thumb:hover {
             background: #5a67d8;
         }
-        
+
         /* Таблица */
         .event-table {
             width: 100%;
             border-collapse: collapse;
             min-width: 600px;
         }
-        
+
         .event-table th {
             padding: 0.8rem;
             background: #f8f9fa;
@@ -502,13 +505,13 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             background: #f8f9fa;
             z-index: 10;
         }
-        
+
         .event-table td {
             padding: 0.6rem;
             border-bottom: 1px solid #f0f0f0;
             vertical-align: top;
         }
-        
+
         /* Первый столбец (студенты) */
         .event-table th:first-child,
         .event-table td:first-child {
@@ -520,7 +523,7 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             min-width: 130px;
             max-width: 130px;
         }
-        
+
         .event-table th:first-child {
             background: #f8f9fa;
             z-index: 15;
@@ -528,23 +531,23 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             min-width: 130px;
             max-width: 130px;
         }
-        
+
         .event-table td:first-child {
             background: #fafafa;
             border-right: 2px solid #e0e0e0;
             padding: 0.5rem;
         }
-        
+
         .student-cell {
             width: 130px;
             min-width: 130px;
             max-width: 130px;
         }
-        
+
         .student-info {
             padding: 0;
         }
-        
+
         .student-name {
             font-size: 0.85rem;
             font-weight: 600;
@@ -552,14 +555,14 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             word-wrap: break-word;
             line-height: 1.2;
         }
-        
+
         .student-patronymic {
             font-size: 0.65rem;
             color: #888;
             margin-bottom: 6px;
             word-wrap: break-word;
         }
-        
+
         .student-general-icons {
             display: flex;
             flex-wrap: wrap;
@@ -569,7 +572,7 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             border-top: 1px dashed #ddd;
             align-items: center;
         }
-        
+
         .general-icon {
             display: inline-flex;
             align-items: center;
@@ -582,15 +585,15 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             transition: all 0.2s;
             position: relative;
         }
-        
+
         .general-icon:active {
             transform: scale(0.95);
         }
-        
+
         .general-icon:hover {
             background: #d0d4f0;
         }
-        
+
         /* Индикатор скролла */
         .scroll-indicator {
             display: none;
@@ -605,11 +608,11 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             justify-content: center;
             align-items: center;
         }
-        
+
         .scroll-indicator.active {
             display: flex;
         }
-        
+
         .scroll-arrow {
             cursor: pointer;
             background: #e8eaf6;
@@ -617,11 +620,11 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             border-radius: 20px;
             transition: all 0.2s;
         }
-        
+
         .scroll-arrow:active {
             transform: scale(0.95);
         }
-        
+
         /* Всплывающая подсказка */
         .tooltip-text {
             visibility: hidden;
@@ -641,7 +644,7 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             transition: opacity 0.3s;
             pointer-events: none;
         }
-        
+
         .tooltip-text::after {
             content: "";
             position: absolute;
@@ -652,34 +655,34 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             border-style: solid;
             border-color: #333 transparent transparent transparent;
         }
-        
+
         [data-tooltip]:hover .tooltip-text {
             visibility: visible;
             opacity: 1;
         }
-        
+
         .event-header-cell {
             min-width: 120px;
         }
-        
+
         .event-date {
             font-size: 0.7rem;
             color: #667eea;
             font-weight: normal;
             margin-top: 4px;
         }
-        
+
         .event-title {
             font-weight: 600;
             font-size: 0.8rem;
         }
-        
+
         .event-time {
             font-size: 0.65rem;
             color: #888;
             margin-top: 2px;
         }
-        
+
         /* Ячейка с иконками */
         .icons-cell {
             display: flex;
@@ -689,7 +692,7 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             align-items: center;
             min-height: 50px;
         }
-        
+
         .assigned-icon {
             display: inline-flex;
             align-items: center;
@@ -703,16 +706,16 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             border: 1px solid #667eea;
             position: relative;
         }
-        
+
         .assigned-icon:active {
             transform: scale(0.95);
         }
-        
+
         .assigned-icon:hover {
             background: #ffebee;
             border-color: #f44336;
         }
-        
+
         .add-icon-btn {
             display: inline-flex;
             align-items: center;
@@ -728,17 +731,17 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             transition: all 0.2s;
             position: relative;
         }
-        
+
         .add-icon-btn:active {
             transform: scale(0.95);
             background: #e8eaf6;
         }
-        
+
         .add-icon-btn:hover {
             background: #e8eaf6;
             border-color: #667eea;
         }
-        
+
         /* Модальное окно выбора иконок */
         .modal-custom {
             display: none;
@@ -747,17 +750,17 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             left: 0;
             right: 0;
             bottom: 0;
-            background: rgba(0,0,0,0.5);
+            background: rgba(0, 0, 0, 0.5);
             z-index: 2000;
             align-items: center;
             justify-content: center;
             padding: 1rem;
         }
-        
+
         .modal-custom.active {
             display: flex;
         }
-        
+
         .modal-content {
             background: white;
             border-radius: 24px;
@@ -767,18 +770,19 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             overflow-y: auto;
             animation: slideUp 0.3s ease;
         }
-        
+
         @keyframes slideUp {
             from {
                 transform: translateY(50px);
                 opacity: 0;
             }
+
             to {
                 transform: translateY(0);
                 opacity: 1;
             }
         }
-        
+
         .modal-header {
             padding: 1.2rem;
             border-bottom: 1px solid #e0e0e0;
@@ -789,12 +793,12 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             top: 0;
             background: white;
         }
-        
+
         .modal-header h3 {
             margin: 0;
             font-size: 1.1rem;
         }
-        
+
         .modal-close {
             background: none;
             border: none;
@@ -802,17 +806,17 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             cursor: pointer;
             color: #999;
         }
-        
+
         .modal-body {
             padding: 1.2rem;
         }
-        
+
         .icons-selector {
             display: grid;
             grid-template-columns: repeat(auto-fill, minmax(70px, 1fr));
             gap: 10px;
         }
-        
+
         .selector-icon {
             background: #f8f9fa;
             border: 1px solid #e0e0e0;
@@ -823,37 +827,37 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             transition: all 0.2s;
             position: relative;
         }
-        
+
         .selector-icon:active {
             transform: scale(0.95);
         }
-        
+
         .selector-icon.selected {
             background: #e8eaf6;
             border-color: #667eea;
         }
-        
+
         .selector-icon:hover {
             background: #e8eaf6;
         }
-        
+
         .selector-emoji {
             font-size: 2rem;
             display: block;
         }
-        
+
         .empty-state {
             text-align: center;
             padding: 3rem;
             background: white;
             border-radius: 20px;
         }
-        
+
         .empty-icon {
             font-size: 4rem;
             margin-bottom: 1rem;
         }
-        
+
         .toast-message {
             position: fixed;
             bottom: 20px;
@@ -867,28 +871,128 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             z-index: 2000;
             animation: fadeInUp 0.3s ease;
         }
-        
+
         @keyframes fadeInUp {
             from {
                 opacity: 0;
                 transform: translateX(-50%) translateY(20px);
             }
+
             to {
                 opacity: 1;
                 transform: translateX(-50%) translateY(0);
             }
         }
-        
+
+        /* Модальное окно подтверждения удаления */
+        .confirm-modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 2100;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+        }
+
+        .confirm-modal.active {
+            display: flex;
+        }
+
+        .confirm-content {
+            background: white;
+            border-radius: 24px;
+            max-width: 400px;
+            width: 100%;
+            animation: slideUp 0.3s ease;
+            overflow: hidden;
+        }
+
+        .confirm-header {
+            padding: 1.2rem;
+            background: #f44336;
+            color: white;
+            text-align: center;
+        }
+
+        .confirm-header h3 {
+            margin: 0;
+            font-size: 1.2rem;
+        }
+
+        .confirm-body {
+            padding: 1.5rem;
+            text-align: center;
+        }
+
+        .confirm-icon-preview {
+            font-size: 2rem;
+            margin-bottom: 10px;
+        }
+
+        .confirm-student-name {
+            font-weight: bold;
+            color: #667eea;
+        }
+
+        .confirm-buttons {
+            display: flex;
+            gap: 10px;
+            padding: 1rem;
+            border-top: 1px solid #e0e0e0;
+        }
+
+        .confirm-btn {
+            flex: 1;
+            padding: 10px;
+            border: none;
+            border-radius: 12px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.2s;
+        }
+
+        .confirm-btn-cancel {
+            background: #e0e0e0;
+            color: #666;
+        }
+
+        .confirm-btn-delete {
+            background: #f44336;
+            color: white;
+        }
+
+        .confirm-btn-delete:hover {
+            background: #d32f2f;
+        }
+
+        .confirm-btn-cancel:active,
+        .confirm-btn-delete:active {
+            transform: scale(0.98);
+        }
+
         .updating-cell {
             animation: pulse 0.5s ease;
         }
-        
+
         @keyframes pulse {
-            0% { opacity: 1; }
-            50% { opacity: 0.5; }
-            100% { opacity: 1; }
+            0% {
+                opacity: 1;
+            }
+
+            50% {
+                opacity: 0.5;
+            }
+
+            100% {
+                opacity: 1;
+            }
         }
-        
+
         .info-text {
             font-size: 0.8rem;
             color: #666;
@@ -898,36 +1002,43 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             background: #f8f9fa;
             border-radius: 12px;
         }
-        
+
         @media (max-width: 768px) {
             .event-title {
                 font-size: 0.7rem;
             }
+
             .student-name {
                 font-size: 0.75rem;
             }
+
             .assigned-icon {
                 padding: 3px 6px;
                 font-size: 0.8rem;
             }
+
             .general-icon {
                 padding: 2px 5px;
                 font-size: 0.7rem;
             }
+
             .event-header-cell {
                 min-width: 100px;
             }
+
             .event-table th:first-child,
             .event-table td:first-child {
                 width: 110px;
                 min-width: 110px;
                 max-width: 110px;
             }
+
             .student-cell {
                 width: 110px;
                 min-width: 110px;
                 max-width: 110px;
             }
+
             .add-icon-btn {
                 width: 24px;
                 height: 24px;
@@ -936,6 +1047,7 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
         }
     </style>
 </head>
+
 <body>
     <div class="header">
         <div class="header-content">
@@ -946,41 +1058,50 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             <a href="index.php" class="back-btn">← Назад</a>
         </div>
     </div>
-    
+
     <div class="container-custom">
         <!-- Выбор группы -->
         <div class="group-selector">
             <label style="font-weight: 500; font-size: 0.9rem;">Выберите группу:</label>
             <div class="group-buttons">
                 <?php foreach ($groups as $group): ?>
-                    <button type="button" class="group-btn <?php echo $selectedGroup == $group['id'] ? 'active' : ''; ?>" 
-                            onclick="selectGroup(<?php echo $group['id']; ?>)">
+                    <button type="button" class="group-btn <?php echo $selectedGroup == $group['id'] ? 'active' : ''; ?>"
+                        onclick="selectGroup(<?php echo $group['id']; ?>)">
                         <?php echo htmlspecialchars($group['name']); ?>
                     </button>
                 <?php endforeach; ?>
             </div>
         </div>
-        
+
         <!-- Выбор диапазона дат -->
         <div class="date-range-panel">
             <div class="range-buttons">
-                <button type="button" class="range-btn <?php echo $dateRange == 'today' ? 'active' : ''; ?>" onclick="setDateRange('today')">📅 Сегодня</button>
-                <button type="button" class="range-btn <?php echo $dateRange == 'week' ? 'active' : ''; ?>" onclick="setDateRange('week')">📊 Текущая неделя</button>
-                <button type="button" class="range-btn <?php echo $dateRange == 'next_week' ? 'active' : ''; ?>" onclick="setDateRange('next_week')">⏩ Следующая неделя</button>
-                <button type="button" class="range-btn <?php echo $dateRange == 'month' ? 'active' : ''; ?>" onclick="setDateRange('month')">🗓️ Текущий месяц</button>
-                <button type="button" class="range-btn <?php echo $dateRange == 'semester' ? 'active' : ''; ?>" onclick="setDateRange('semester')">📖 <?php echo $semester['name']; ?></button>
-                <button type="button" class="range-btn <?php echo $dateRange == 'academic_year' ? 'active' : ''; ?>" onclick="setDateRange('academic_year')">🎓 Учебный год <?php echo $academicYear['name']; ?></button>
-                <button type="button" class="range-btn <?php echo $dateRange == 'custom' ? 'active' : ''; ?>" onclick="showCustomRange()">⚙️ Свой диапазон</button>
+                <button type="button" class="range-btn <?php echo $dateRange == 'today' ? 'active' : ''; ?>"
+                    onclick="setDateRange('today')">📅 Сегодня</button>
+                <button type="button" class="range-btn <?php echo $dateRange == 'week' ? 'active' : ''; ?>"
+                    onclick="setDateRange('week')">📊 Текущая неделя</button>
+                <button type="button" class="range-btn <?php echo $dateRange == 'next_week' ? 'active' : ''; ?>"
+                    onclick="setDateRange('next_week')">⏩ Следующая неделя</button>
+                <button type="button" class="range-btn <?php echo $dateRange == 'month' ? 'active' : ''; ?>"
+                    onclick="setDateRange('month')">🗓️ Текущий месяц</button>
+                <button type="button" class="range-btn <?php echo $dateRange == 'semester' ? 'active' : ''; ?>"
+                    onclick="setDateRange('semester')">📖 <?php echo $semester['name']; ?></button>
+                <button type="button" class="range-btn <?php echo $dateRange == 'academic_year' ? 'active' : ''; ?>"
+                    onclick="setDateRange('academic_year')">🎓 Учебный год <?php echo $academicYear['name']; ?></button>
+                <button type="button" class="range-btn <?php echo $dateRange == 'custom' ? 'active' : ''; ?>"
+                    onclick="showCustomRange()">⚙️ Свой диапазон</button>
             </div>
-            
+
             <div class="custom-range <?php echo $dateRange == 'custom' ? 'active' : ''; ?>" id="customRange">
-                <input type="date" class="date-input" id="customDateFrom" value="<?php echo htmlspecialchars($customDateFrom); ?>" placeholder="Дата от">
+                <input type="date" class="date-input" id="customDateFrom"
+                    value="<?php echo htmlspecialchars($customDateFrom); ?>" placeholder="Дата от">
                 <span>—</span>
-                <input type="date" class="date-input" id="customDateTo" value="<?php echo htmlspecialchars($customDateTo); ?>" placeholder="Дата до">
+                <input type="date" class="date-input" id="customDateTo"
+                    value="<?php echo htmlspecialchars($customDateTo); ?>" placeholder="Дата до">
                 <button class="apply-btn" onclick="applyCustomRange()">Применить</button>
             </div>
         </div>
-        
+
         <?php if ($selectedGroup == 0): ?>
             <div class="empty-state">
                 <div class="empty-icon">👥</div>
@@ -992,14 +1113,16 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
                 <div class="empty-icon">👨‍🎓</div>
                 <h5>Нет студентов</h5>
                 <p class="text-muted">В выбранной группе нет студентов.</p>
-                <a href="students_management.php?group_id=<?php echo $selectedGroup; ?>" class="btn btn-primary mt-3">Добавить студентов</a>
+                <a href="students_management.php?group_id=<?php echo $selectedGroup; ?>"
+                    class="btn btn-primary mt-3">Добавить студентов</a>
             </div>
         <?php elseif (empty($events)): ?>
             <div class="empty-state">
                 <div class="empty-icon">📅</div>
                 <h5>Нет событий</h5>
                 <p class="text-muted">В выбранном диапазоне нет событий для этой группы.</p>
-                <a href="events_management.php?group_id=<?php echo $selectedGroup; ?>" class="btn btn-primary mt-3">Создать событие</a>
+                <a href="events_management.php?group_id=<?php echo $selectedGroup; ?>" class="btn btn-primary mt-3">Создать
+                    событие</a>
             </div>
         <?php else: ?>
             <!-- Обертка с горизонтальным скроллом -->
@@ -1028,30 +1151,35 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
                                             <?php echo htmlspecialchars($student['last_name'] . ' ' . $student['first_name']); ?>
                                         </div>
                                         <?php if ($student['patronymic']): ?>
-                                            <div class="student-patronymic"><?php echo htmlspecialchars($student['patronymic']); ?></div>
+                                            <div class="student-patronymic">
+                                                <?php echo htmlspecialchars($student['patronymic']); ?>
+                                            </div>
                                         <?php endif; ?>
-                                        
+
                                         <!-- Общие иконки студента -->
                                         <div class="student-general-icons" id="general-icons-<?php echo $student['id']; ?>">
                                             <?php if (isset($studentGeneralIcons[$student['id']]) && count($studentGeneralIcons[$student['id']]) > 0): ?>
                                                 <?php foreach ($studentGeneralIcons[$student['id']] as $icon): ?>
-                                                    <span class="general-icon" data-tooltip="<?php echo htmlspecialchars($icon['name']); ?>" 
-                                                          onclick="event.stopPropagation(); removeGeneralIcon(<?php echo $student['id']; ?>, <?php echo $icon['icon_id']; ?>)">
+                                                    <span class="general-icon"
+                                                        data-tooltip="<?php echo htmlspecialchars($icon['name']); ?>"
+                                                        onclick="event.stopPropagation(); removeGeneralIcon(<?php echo $student['id']; ?>, <?php echo $icon['icon_id']; ?>)">
                                                         <span style="color: <?php echo htmlspecialchars($icon['color']); ?>">
                                                             <?php echo htmlspecialchars($icon['unicode_char']); ?>
                                                         </span>
-                                                        <span class="tooltip-text"><?php echo htmlspecialchars($icon['name']); ?></span>
+                                                        <span class="tooltip-text">
+                                                            <?php echo htmlspecialchars($icon['name']); ?>
+                                                        </span>
                                                     </span>
                                                 <?php endforeach; ?>
                                             <?php else: ?>
-                                                <span class="general-icon" data-tooltip="Добавить иконку" 
-                                                      onclick="event.stopPropagation(); openGeneralIconSelector(<?php echo $student['id']; ?>)">
+                                                <span class="general-icon" data-tooltip="Добавить иконку"
+                                                    onclick="event.stopPropagation(); openGeneralIconSelector(<?php echo $student['id']; ?>)">
                                                     ➕
                                                     <span class="tooltip-text">Добавить иконку</span>
                                                 </span>
                                             <?php endif; ?>
-                                            <span class="general-icon" data-tooltip="Управление иконками" 
-                                                  onclick="event.stopPropagation(); openGeneralIconSelector(<?php echo $student['id']; ?>)">
+                                            <span class="general-icon" data-tooltip="Управление иконками"
+                                                onclick="event.stopPropagation(); openGeneralIconSelector(<?php echo $student['id']; ?>)">
                                                 ✏️
                                                 <span class="tooltip-text">Управление иконками</span>
                                             </span>
@@ -1059,23 +1187,26 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
                                     </div>
                                 </td>
                                 <?php foreach ($events as $event): ?>
-                                    <?php 
-                                    $cellKey = $student['id'] . '_' . $event['id'];
+                                    <?php
                                     $iconsInCell = $assignedIcons[$student['id']][$event['id']] ?? [];
                                     ?>
                                     <td id="cell-<?php echo $student['id']; ?>-<?php echo $event['id']; ?>">
-                                        <div class="icons-cell" id="icons-cell-<?php echo $student['id']; ?>-<?php echo $event['id']; ?>">
+                                        <div class="icons-cell"
+                                            id="icons-cell-<?php echo $student['id']; ?>-<?php echo $event['id']; ?>">
                                             <?php foreach ($iconsInCell as $icon): ?>
-                                                <span class="assigned-icon" data-tooltip="<?php echo htmlspecialchars($icon['name']); ?>" 
-                                                      onclick="event.stopPropagation(); removeIcon(<?php echo $student['id']; ?>, <?php echo $icon['icon_id']; ?>, <?php echo $event['id']; ?>)">
+                                                <span class="assigned-icon"
+                                                    data-tooltip="<?php echo htmlspecialchars($icon['name']); ?>"
+                                                    onclick="event.stopPropagation(); confirmRemoveIcon(<?php echo $student['id']; ?>, <?php echo $icon['icon_id']; ?>, <?php echo $event['id']; ?>, '<?php echo htmlspecialchars($icon['name']); ?>', '<?php echo htmlspecialchars($student['last_name'] . ' ' . $student['first_name']); ?>')">
                                                     <span style="color: <?php echo htmlspecialchars($icon['color']); ?>">
                                                         <?php echo htmlspecialchars($icon['unicode_char']); ?>
                                                     </span>
-                                                    <span class="tooltip-text"><?php echo htmlspecialchars($icon['name']); ?></span>
+                                                    <span class="tooltip-text">
+                                                        <?php echo htmlspecialchars($icon['name']); ?>
+                                                    </span>
                                                 </span>
                                             <?php endforeach; ?>
-                                            <span class="add-icon-btn" data-tooltip="Добавить иконку" 
-                                                  onclick="openIconSelector(<?php echo $student['id']; ?>, <?php echo $event['id']; ?>)">
+                                            <span class="add-icon-btn" data-tooltip="Добавить иконку"
+                                                onclick="openIconSelector(<?php echo $student['id']; ?>, <?php echo $event['id']; ?>)">
                                                 +
                                                 <span class="tooltip-text">Добавить иконку</span>
                                             </span>
@@ -1087,24 +1218,26 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
                     </tbody>
                 </table>
             </div>
-            
+
             <!-- Индикатор скролла -->
             <div class="scroll-indicator" id="scrollIndicator">
                 <span class="scroll-arrow" onclick="scrollTable('left')">◀</span>
                 <span>Прокрутите таблицу вправо →</span>
                 <span class="scroll-arrow" onclick="scrollTable('right')">▶</span>
             </div>
-            
+
             <div class="info-text">
                 💡 <strong>Общие иконки</strong> - нажмите ✏️ чтобы добавить/удалить.<br>
-                🎯 <strong>Иконки за событие</strong> - нажмите на иконку чтобы удалить, нажмите + чтобы добавить новую.<br>
+                🎯 <strong>Иконки за событие</strong> - нажмите на иконку чтобы удалить (с подтверждением), нажмите + чтобы
+                добавить новую.<br>
                 🔍 <strong>Подсказки</strong> - наведите курсор на иконку, чтобы увидеть её название.<br>
-                📖 <strong>Семестр</strong> - автоматически определяется по текущей дате (весенний: янв-авг, осенний: сен-дек).<br>
+                📖 <strong>Семестр</strong> - автоматически определяется по текущей дате (весенний: янв-авг, осенний:
+                сен-дек).<br>
                 🎓 <strong>Учебный год</strong> - с 1 сентября по 30 июня следующего года.
             </div>
         <?php endif; ?>
     </div>
-    
+
     <!-- Модальное окно выбора иконок -->
     <div id="iconSelectorModal" class="modal-custom">
         <div class="modal-content">
@@ -1115,9 +1248,9 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             <div class="modal-body">
                 <div class="icons-selector" id="iconsSelector">
                     <?php foreach ($allIcons as $icon): ?>
-                        <div class="selector-icon" data-icon-id="<?php echo $icon['id']; ?>" 
-                             data-tooltip="<?php echo htmlspecialchars($icon['name']); ?>"
-                             onclick="selectIconForAssignment(<?php echo $icon['id']; ?>)">
+                        <div class="selector-icon" data-icon-id="<?php echo $icon['id']; ?>"
+                            data-tooltip="<?php echo htmlspecialchars($icon['name']); ?>"
+                            onclick="selectIconForAssignment(<?php echo $icon['id']; ?>)">
                             <span class="selector-emoji" style="color: <?php echo htmlspecialchars($icon['color']); ?>">
                                 <?php echo htmlspecialchars($icon['unicode_char']); ?>
                             </span>
@@ -1128,20 +1261,43 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             </div>
         </div>
     </div>
-    
+
+    <!-- Модальное окно подтверждения удаления -->
+    <div id="confirmModal" class="confirm-modal">
+        <div class="confirm-content">
+            <div class="confirm-header">
+                <h3>⚠️ Подтверждение удаления</h3>
+            </div>
+            <div class="confirm-body">
+                <div class="confirm-icon-preview" id="confirmIconPreview"></div>
+                <p>Вы действительно хотите удалить иконку</p>
+                <p><strong id="confirmIconName"></strong></p>
+                <p>у студента</p>
+                <p><span class="confirm-student-name" id="confirmStudentName"></span>?</p>
+                <p class="text-muted small mt-2">Это действие нельзя отменить.</p>
+            </div>
+            <div class="confirm-buttons">
+                <button class="confirm-btn confirm-btn-cancel" onclick="closeConfirmModal()">Отмена</button>
+                <button class="confirm-btn confirm-btn-delete" onclick="executeRemoveIcon()">Удалить</button>
+            </div>
+        </div>
+    </div>
+
     <script>
         let currentStudentId = null;
         let currentEventId = null;
+        let currentIconId = null;
         let currentMode = 'event';
         let autoRefreshInterval = null;
-        
+        let pendingRemoveData = null;
+
         // Выбор группы
         function selectGroup(groupId) {
             const url = new URL(window.location.href);
             url.searchParams.set('group_id', groupId);
             window.location.href = url.toString();
         }
-        
+
         // Установка диапазона дат
         function setDateRange(range) {
             const url = new URL(window.location.href);
@@ -1150,30 +1306,30 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             url.searchParams.delete('date_to');
             window.location.href = url.toString();
         }
-        
+
         function showCustomRange() {
             document.getElementById('customRange').classList.add('active');
             const url = new URL(window.location.href);
             url.searchParams.set('date_range', 'custom');
             window.location.href = url.toString();
         }
-        
+
         function applyCustomRange() {
             const dateFrom = document.getElementById('customDateFrom').value;
             const dateTo = document.getElementById('customDateTo').value;
-            
+
             if (!dateFrom || !dateTo) {
                 alert('Выберите обе даты');
                 return;
             }
-            
+
             const url = new URL(window.location.href);
             url.searchParams.set('date_range', 'custom');
             url.searchParams.set('date_from', dateFrom);
             url.searchParams.set('date_to', dateTo);
             window.location.href = url.toString();
         }
-        
+
         // Проверка наличия скролла и показ индикатора
         function checkScroll() {
             const wrapper = document.getElementById('tableWrapper');
@@ -1186,7 +1342,7 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
                 }
             }
         }
-        
+
         // Прокрутка таблицы
         function scrollTable(direction) {
             const wrapper = document.getElementById('tableWrapper');
@@ -1199,37 +1355,66 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
                 }
             }
         }
-        
+
+        // Открытие модального окна подтверждения удаления
+        function confirmRemoveIcon(studentId, iconId, eventId, iconName, studentName) {
+            currentStudentId = studentId;
+            currentEventId = eventId;
+            currentIconId = iconId;
+
+            document.getElementById('confirmIconPreview').innerHTML = '';
+            document.getElementById('confirmIconName').textContent = iconName;
+            document.getElementById('confirmStudentName').textContent = studentName;
+
+            document.getElementById('confirmModal').classList.add('active');
+        }
+
+        // Закрытие модального окна подтверждения
+        function closeConfirmModal() {
+            document.getElementById('confirmModal').classList.remove('active');
+            currentStudentId = null;
+            currentEventId = null;
+            currentIconId = null;
+        }
+
+        // Выполнение удаления после подтверждения
+        async function executeRemoveIcon() {
+            if (currentStudentId && currentEventId && currentIconId) {
+                await removeIcon(currentStudentId, currentIconId, currentEventId);
+                closeConfirmModal();
+            }
+        }
+
         // Открытие модального окна выбора иконок для события
         function openIconSelector(studentId, eventId) {
             currentStudentId = studentId;
             currentEventId = eventId;
             currentMode = 'event';
             document.getElementById('modalTitle').textContent = 'Выберите иконку для события';
-            
+
             const cell = document.getElementById(`icons-cell-${studentId}-${eventId}`);
             const assignedIcons = cell.querySelectorAll('.assigned-icon');
             const assignedIconIds = [];
-            
+
             assignedIcons.forEach(icon => {
                 const onclickAttr = icon.getAttribute('onclick');
-                const match = onclickAttr.match(/removeIcon\((\d+), (\d+), (\d+)\)/);
+                const match = onclickAttr.match(/confirmRemoveIcon\((\d+), (\d+), (\d+),/);
                 if (match) {
                     assignedIconIds.push(parseInt(match[2]));
                 }
             });
-            
+
             updateSelectorHighlight(assignedIconIds);
             document.getElementById('iconSelectorModal').classList.add('active');
         }
-        
+
         // Открытие модального окна для общих иконок студента
         function openGeneralIconSelector(studentId) {
             currentStudentId = studentId;
             currentEventId = null;
             currentMode = 'general';
             document.getElementById('modalTitle').textContent = 'Выберите общую иконку для студента';
-            
+
             const generalIconsDiv = document.getElementById(`general-icons-${studentId}`);
             const assignedIconIds = [];
             const existingIcons = generalIconsDiv.querySelectorAll('.general-icon');
@@ -1242,11 +1427,11 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
                     }
                 }
             });
-            
+
             updateSelectorHighlight(assignedIconIds);
             document.getElementById('iconSelectorModal').classList.add('active');
         }
-        
+
         // Выбор иконки для назначения
         async function selectIconForAssignment(iconId) {
             if (currentMode === 'event') {
@@ -1256,7 +1441,7 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             }
             closeModal();
         }
-        
+
         // Назначение иконки за событие
         async function assignIcon(studentId, iconId, eventId) {
             try {
@@ -1265,14 +1450,14 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
                 formData.append('student_id', studentId);
                 formData.append('icon_id', iconId);
                 formData.append('event_id', eventId);
-                
+
                 const response = await fetch(window.location.href, {
                     method: 'POST',
                     body: formData
                 });
-                
+
                 const result = await response.json();
-                
+
                 if (result.success) {
                     await reloadCell(studentId, eventId);
                     showToast('✓ Иконка назначена');
@@ -1284,7 +1469,7 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
                 showToast('Ошибка сети', true);
             }
         }
-        
+
         // Назначение общей иконки студенту
         async function assignGeneralIcon(studentId, iconId) {
             try {
@@ -1293,14 +1478,14 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
                 formData.append('student_id', studentId);
                 formData.append('icon_id', iconId);
                 formData.append('event_id', '');
-                
+
                 const response = await fetch(window.location.href, {
                     method: 'POST',
                     body: formData
                 });
-                
+
                 const result = await response.json();
-                
+
                 if (result.success) {
                     await reloadGeneralIcons(studentId);
                     showToast('✓ Общая иконка добавлена');
@@ -1312,7 +1497,7 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
                 showToast('Ошибка сети', true);
             }
         }
-        
+
         // Удаление иконки за событие
         async function removeIcon(studentId, iconId, eventId) {
             try {
@@ -1321,14 +1506,14 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
                 formData.append('student_id', studentId);
                 formData.append('icon_id', iconId);
                 formData.append('event_id', eventId);
-                
+
                 const response = await fetch(window.location.href, {
                     method: 'POST',
                     body: formData
                 });
-                
+
                 const result = await response.json();
-                
+
                 if (result.success) {
                     await reloadCell(studentId, eventId);
                     showToast('✓ Иконка удалена');
@@ -1340,61 +1525,74 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
                 showToast('Ошибка сети', true);
             }
         }
-        
-        // Удаление общей иконки студента
+
+        // Удаление общей иконки студента (без подтверждения для общих)
         async function removeGeneralIcon(studentId, iconId) {
-            try {
-                const formData = new FormData();
-                formData.append('action', 'remove');
-                formData.append('student_id', studentId);
-                formData.append('icon_id', iconId);
-                formData.append('event_id', '');
-                
-                const response = await fetch(window.location.href, {
-                    method: 'POST',
-                    body: formData
-                });
-                
-                const result = await response.json();
-                
-                if (result.success) {
-                    await reloadGeneralIcons(studentId);
-                    showToast('✓ Общая иконка удалена');
-                } else {
-                    showToast(result.message || 'Ошибка при удалении', true);
+            if (confirm('Вы уверены, что хотите удалить эту общую иконку?')) {
+                try {
+                    const formData = new FormData();
+                    formData.append('action', 'remove');
+                    formData.append('student_id', studentId);
+                    formData.append('icon_id', iconId);
+                    formData.append('event_id', '');
+
+                    const response = await fetch(window.location.href, {
+                        method: 'POST',
+                        body: formData
+                    });
+
+                    const result = await response.json();
+
+                    if (result.success) {
+                        await reloadGeneralIcons(studentId);
+                        showToast('✓ Общая иконка удалена');
+                    } else {
+                        showToast(result.message || 'Ошибка при удалении', true);
+                    }
+                } catch (error) {
+                    console.error('Error:', error);
+                    showToast('Ошибка сети', true);
                 }
-            } catch (error) {
-                console.error('Error:', error);
-                showToast('Ошибка сети', true);
             }
         }
-        
+
+        // Перезагрузка ячейки события
         // Перезагрузка ячейки события
         async function reloadCell(studentId, eventId) {
             const cell = document.getElementById(`icons-cell-${studentId}-${eventId}`);
             if (!cell) return;
-            
+
             cell.classList.add('updating-cell');
-            
+
             try {
                 const response = await fetch(`${window.location.href}&ajax=get_icons&student_id=${studentId}&event_id=${eventId}`);
                 const icons = await response.json();
-                
+
+                // Получаем имя студента из DOM или из сохраненных данных
+                const studentRow = document.getElementById(`student-row-${studentId}`);
+                let studentName = '';
+                if (studentRow) {
+                    const nameElement = studentRow.querySelector('.student-name');
+                    if (nameElement) {
+                        studentName = nameElement.textContent.trim();
+                    }
+                }
+
                 let html = '';
                 icons.forEach(icon => {
                     html += `
-                        <span class="assigned-icon" data-tooltip="${escapeHtml(icon.name)}" 
-                              onclick="event.stopPropagation(); removeIcon(${studentId}, ${icon.icon_id}, ${eventId})">
-                            <span style="color: ${icon.color}">${icon.unicode_char}</span>
-                            <span class="tooltip-text">${escapeHtml(icon.name)}</span>
-                        </span>
-                    `;
+                <span class="assigned-icon" data-tooltip="${escapeHtml(icon.name)}" 
+                      onclick="event.stopPropagation(); confirmRemoveIcon(${studentId}, ${icon.icon_id}, ${eventId}, '${escapeHtml(icon.name)}', '${escapeHtml(studentName)}')">
+                    <span style="color: ${icon.color}">${icon.unicode_char}</span>
+                    <span class="tooltip-text">${escapeHtml(icon.name)}</span>
+                </span>
+            `;
                 });
                 html += `<span class="add-icon-btn" data-tooltip="Добавить иконку" onclick="openIconSelector(${studentId}, ${eventId})">
-                            +
-                            <span class="tooltip-text">Добавить иконку</span>
-                        </span>`;
-                
+                    +
+                    <span class="tooltip-text">Добавить иконку</span>
+                </span>`;
+
                 cell.innerHTML = html;
             } catch (error) {
                 console.error('Error reloading cell:', error);
@@ -1402,18 +1600,18 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
                 setTimeout(() => cell.classList.remove('updating-cell'), 300);
             }
         }
-        
+
         // Перезагрузка общих иконок студента
         async function reloadGeneralIcons(studentId) {
             const container = document.getElementById(`general-icons-${studentId}`);
             if (!container) return;
-            
+
             try {
                 const response = await fetch(`${window.location.href}&ajax=get_icons&student_id=${studentId}`);
                 const icons = await response.json();
-                
+
                 let html = '';
-                
+
                 if (icons.length > 0) {
                     icons.forEach(icon => {
                         html += `
@@ -1441,13 +1639,13 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
                                 <span class="tooltip-text">Управление иконками</span>
                             </span>`;
                 }
-                
+
                 container.innerHTML = html;
             } catch (error) {
                 console.error('Error reloading general icons:', error);
             }
         }
-        
+
         // Обновление выделения в селекторе
         function updateSelectorHighlight(assignedIconIds) {
             const selectorIcons = document.querySelectorAll('.selector-icon');
@@ -1460,37 +1658,37 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
                 }
             });
         }
-        
+
         // Экранирование HTML
         function escapeHtml(text) {
             const div = document.createElement('div');
             div.textContent = text;
             return div.innerHTML;
         }
-        
+
         // Закрытие модального окна
         function closeModal() {
             document.getElementById('iconSelectorModal').classList.remove('active');
             currentStudentId = null;
             currentEventId = null;
         }
-        
+
         // Показ уведомления
         function showToast(message, isError = false) {
             const existingToast = document.querySelector('.toast-message');
             if (existingToast) existingToast.remove();
-            
+
             const toast = document.createElement('div');
             toast.className = 'toast-message';
             toast.style.background = isError ? '#f44336' : '#4caf50';
             toast.textContent = message;
             document.body.appendChild(toast);
-            
+
             setTimeout(() => {
                 if (toast && toast.parentNode) toast.remove();
             }, 2000);
         }
-        
+
         // Автоматическое обновление
         function startAutoRefresh() {
             if (autoRefreshInterval) clearInterval(autoRefreshInterval);
@@ -1500,7 +1698,7 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
                 }
             }, 15000);
         }
-        
+
         async function refreshAllData() {
             const cells = document.querySelectorAll('[id^="icons-cell-"]');
             for (const cell of cells) {
@@ -1511,7 +1709,7 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
                     await reloadCell(studentId, eventId);
                 }
             }
-            
+
             const studentRows = document.querySelectorAll('[id^="student-row-"]');
             for (const row of studentRows) {
                 const studentId = parseInt(row.getAttribute('data-student-id'));
@@ -1520,23 +1718,29 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
                 }
             }
         }
-        
+
         // Инициализация
-        document.addEventListener('DOMContentLoaded', function() {
+        document.addEventListener('DOMContentLoaded', function () {
             startAutoRefresh();
             setTimeout(checkScroll, 100);
             window.addEventListener('resize', checkScroll);
+
+            // Закрытие модального окна подтверждения по клику на фон
+            document.getElementById('confirmModal').addEventListener('click', function (e) {
+                if (e.target === this) closeConfirmModal();
+            });
         });
-        
+
         // Закрытие модального окна по клику на фон
-        document.getElementById('iconSelectorModal').addEventListener('click', function(e) {
+        document.getElementById('iconSelectorModal').addEventListener('click', function (e) {
             if (e.target === this) closeModal();
         });
-        
+
         // Остановка автообновления
-        window.addEventListener('beforeunload', function() {
+        window.addEventListener('beforeunload', function () {
             if (autoRefreshInterval) clearInterval(autoRefreshInterval);
         });
     </script>
 </body>
+
 </html>

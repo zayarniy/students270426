@@ -10,6 +10,13 @@ if (!isAuthenticated()) {
 // Ссылки на модули (можно редактировать вручную)
 $modules = [
     [
+        'name' => 'Анализ иконок',
+        'description' => 'Поиск студентов по выбранным иконкам (И/ИЛИ)',
+        'icon' => '📊',
+        'url' => 'icons_analysis.php',
+        'color' => '#FF9800'
+    ],
+    [
         'name' => 'Иконки по событиям',
         'description' => 'Назначение иконок студентам за конкретные события',
         'icon' => '🏅',
@@ -29,6 +36,13 @@ $modules = [
         'icon' => '📚',
         'url' => 'groups_management.php',
         'color' => '#FF9800'
+    ],
+    [
+        'name' => 'Просмотр информации',
+        'description' => 'Просмотр информации о студентах',
+        'icon' => '👁️',
+        'url' => 'students_view.php',
+        'color' => '#2196F3'
     ],
     [
         'name' => 'Назначение иконок',
@@ -68,6 +82,8 @@ $modules = [
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=yes">
     <title>Мои студенты - Главная</title>
+    <link rel="icon" type="image/png" sizes="32x32" href="icon32.png">
+    <link rel="manifest" href="/students270426/manifest.json">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <style>
         * {

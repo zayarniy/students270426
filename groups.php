@@ -17,7 +17,7 @@ $password = '';
 try {
     $pdo = new PDO("mysql:host=$host;port=$port;dbname=$dbname;charset=utf8mb4", $user, $password);
     $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-} catch(PDOException $e) {
+} catch (PDOException $e) {
     die("Ошибка подключения: " . $e->getMessage());
 }
 
@@ -30,7 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     if ($_POST['action'] === 'add') {
         $name = trim($_POST['name'] ?? '');
         $description = trim($_POST['description'] ?? '');
-        
+
         if (empty($name)) {
             $message = 'Название группы обязательно';
             $message_type = 'danger';
@@ -40,7 +40,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $stmt->execute([$name, $description]);
                 $message = 'Группа успешно добавлена';
                 $message_type = 'success';
-            } catch(PDOException $e) {
+            } catch (PDOException $e) {
                 if ($e->errorInfo[1] == 1062) {
                     $message = 'Группа с таким названием уже существует';
                     $message_type = 'danger';
@@ -51,13 +51,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             }
         }
     }
-    
+
     // Редактирование группы
     elseif ($_POST['action'] === 'edit') {
-        $id = (int)$_POST['id'];
+        $id = (int) $_POST['id'];
         $name = trim($_POST['name'] ?? '');
         $description = trim($_POST['description'] ?? '');
-        
+
         if (empty($name)) {
             $message = 'Название группы обязательно';
             $message_type = 'danger';
@@ -67,23 +67,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $stmt->execute([$name, $description, $id]);
                 $message = 'Группа успешно обновлена';
                 $message_type = 'success';
-            } catch(PDOException $e) {
+            } catch (PDOException $e) {
                 $message = 'Ошибка при обновлении группы';
                 $message_type = 'danger';
             }
         }
     }
-    
+
     // Удаление группы
     elseif ($_POST['action'] === 'delete') {
-        $id = (int)$_POST['id'];
-        
+        $id = (int) $_POST['id'];
+
         try {
             // Проверяем, есть ли студенты в группе
             $stmt = $pdo->prepare("SELECT COUNT(*) FROM students WHERE group_id = ?");
             $stmt->execute([$id]);
             $student_count = $stmt->fetchColumn();
-            
+
             if ($student_count > 0) {
                 $message = "Невозможно удалить группу, в ней есть $student_count студент(ов). Сначала переместите или удалите студентов.";
                 $message_type = 'danger';
@@ -93,26 +93,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $message = 'Группа успешно удалена';
                 $message_type = 'success';
             }
-        } catch(PDOException $e) {
+        } catch (PDOException $e) {
             $message = 'Ошибка при удалении группы';
             $message_type = 'danger';
         }
     }
-    
+
     // Групповое удаление
     elseif ($_POST['action'] === 'delete_selected') {
         if (isset($_POST['selected_ids']) && is_array($_POST['selected_ids'])) {
             $deleted_count = 0;
             $error_count = 0;
-            
+
             foreach ($_POST['selected_ids'] as $id) {
-                $id = (int)$id;
+                $id = (int) $id;
                 try {
                     // Проверяем наличие студентов
                     $stmt = $pdo->prepare("SELECT COUNT(*) FROM students WHERE group_id = ?");
                     $stmt->execute([$id]);
                     $student_count = $stmt->fetchColumn();
-                    
+
                     if ($student_count == 0) {
                         $stmt = $pdo->prepare("DELETE FROM `groups` WHERE id = ?");
                         $stmt->execute([$id]);
@@ -120,11 +120,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     } else {
                         $error_count++;
                     }
-                } catch(PDOException $e) {
+                } catch (PDOException $e) {
                     $error_count++;
                 }
             }
-            
+
             if ($deleted_count > 0) {
                 $message = "Удалено групп: $deleted_count";
                 if ($error_count > 0) {
@@ -155,7 +155,7 @@ $groups = $stmt->fetchAll(PDO::FETCH_ASSOC);
 // Получение группы для редактирования
 $edit_group = null;
 if (isset($_GET['edit'])) {
-    $id = (int)$_GET['edit'];
+    $id = (int) $_GET['edit'];
     $stmt = $pdo->prepare("SELECT * FROM `groups` WHERE id = ?");
     $stmt->execute([$id]);
     $edit_group = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -164,10 +164,13 @@ if (isset($_GET['edit'])) {
 
 <!DOCTYPE html>
 <html lang="ru">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
     <title>Управление группами - Мои студенты</title>
+    <link rel="icon" type="image/png" sizes="32x32" href="icon32.png">
+    <link rel="manifest" href="/students270426/manifest.json">    
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <style>
@@ -193,7 +196,7 @@ if (isset($_GET['edit'])) {
         .card {
             border: none;
             border-radius: 20px;
-            box-shadow: 0 10px 40px rgba(0,0,0,0.1);
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);
             margin-bottom: 20px;
             overflow: hidden;
         }
@@ -298,13 +301,15 @@ if (isset($_GET['edit'])) {
         }
 
         /* Формы */
-        .form-control, .form-select {
+        .form-control,
+        .form-select {
             border-radius: 10px;
             border: 2px solid #e0e0e0;
             padding: 10px 15px;
         }
 
-        .form-control:focus, .form-select:focus {
+        .form-control:focus,
+        .form-select:focus {
             border-color: #667eea;
             box-shadow: 0 0 0 0.2rem rgba(102, 126, 234, 0.25);
         }
@@ -323,21 +328,23 @@ if (isset($_GET['edit'])) {
             body {
                 padding: 10px;
             }
-            
+
             .card-header {
                 padding: 15px 20px;
             }
-            
+
             .card-body {
                 padding: 20px;
             }
-            
-            .btn-primary-custom, .btn-outline-custom {
+
+            .btn-primary-custom,
+            .btn-outline-custom {
                 padding: 8px 16px;
                 font-size: 14px;
             }
-            
-            .table td, .table th {
+
+            .table td,
+            .table th {
                 padding: 10px;
                 font-size: 14px;
             }
@@ -345,10 +352,17 @@ if (isset($_GET['edit'])) {
 
         /* Анимации */
         @keyframes fadeIn {
-            from { opacity: 0; transform: translateY(20px); }
-            to { opacity: 1; transform: translateY(0); }
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
         }
-        
+
         .card {
             animation: fadeIn 0.3s ease-out;
         }
@@ -359,7 +373,7 @@ if (isset($_GET['edit'])) {
             height: 20px;
             cursor: pointer;
         }
-        
+
         .form-check-input:checked {
             background-color: #667eea;
             border-color: #667eea;
@@ -374,26 +388,28 @@ if (isset($_GET['edit'])) {
             text-decoration: none;
             margin-bottom: 20px;
             padding: 10px 20px;
-            background: rgba(255,255,255,0.2);
+            background: rgba(255, 255, 255, 0.2);
             border-radius: 25px;
             transition: all 0.2s;
         }
-        
+
         .nav-back:active {
             transform: scale(0.95);
         }
     </style>
 </head>
+
 <body>
     <div class="container-custom">
         <a href="../index.php" class="nav-back">
-            <i class="bi bi-arrow-left"></i> 
+            <i class="bi bi-arrow-left"></i>
             <span>Назад к модулям</span>
         </a>
 
         <?php if ($message): ?>
             <div class="alert alert-<?php echo $message_type; ?> alert-dismissible fade show" role="alert">
-                <i class="bi bi-<?php echo $message_type === 'success' ? 'check-circle-fill' : ($message_type === 'danger' ? 'exclamation-triangle-fill' : 'info-circle-fill'); ?>"></i>
+                <i
+                    class="bi bi-<?php echo $message_type === 'success' ? 'check-circle-fill' : ($message_type === 'danger' ? 'exclamation-triangle-fill' : 'info-circle-fill'); ?>"></i>
                 <?php echo htmlspecialchars($message); ?>
                 <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
             </div>
@@ -413,30 +429,25 @@ if (isset($_GET['edit'])) {
                     <?php if ($edit_group): ?>
                         <input type="hidden" name="id" value="<?php echo $edit_group['id']; ?>">
                     <?php endif; ?>
-                    
+
                     <div class="row">
                         <div class="col-md-6 mb-3">
                             <label class="form-label">Название группы <span class="text-danger">*</span></label>
-                            <input type="text" 
-                                   class="form-control" 
-                                   name="name" 
-                                   required
-                                   value="<?php echo $edit_group ? htmlspecialchars($edit_group['name']) : ''; ?>"
-                                   placeholder="Например: Группа А, ПМ-1, 1 курс">
+                            <input type="text" class="form-control" name="name" required
+                                value="<?php echo $edit_group ? htmlspecialchars($edit_group['name']) : ''; ?>"
+                                placeholder="Например: Группа А, ПМ-1, 1 курс">
                         </div>
                         <div class="col-md-6 mb-3">
                             <label class="form-label">Описание</label>
-                            <input type="text" 
-                                   class="form-control" 
-                                   name="description" 
-                                   value="<?php echo $edit_group ? htmlspecialchars($edit_group['description']) : ''; ?>"
-                                   placeholder="Дополнительная информация о группе">
+                            <input type="text" class="form-control" name="description"
+                                value="<?php echo $edit_group ? htmlspecialchars($edit_group['description']) : ''; ?>"
+                                placeholder="Дополнительная информация о группе">
                         </div>
                     </div>
-                    
+
                     <div class="d-flex gap-2">
                         <button type="submit" class="btn-primary-custom">
-                            <i class="bi bi-save"></i> 
+                            <i class="bi bi-save"></i>
                             <?php echo $edit_group ? 'Обновить группу' : 'Добавить группу'; ?>
                         </button>
                         <?php if ($edit_group): ?>
@@ -473,7 +484,8 @@ if (isset($_GET['edit'])) {
                                 Выбрать все
                             </label>
                         </div>
-                        <button class="btn-outline-custom" id="deleteSelectedBtn" style="border-color: #dc3545; color: #dc3545;">
+                        <button class="btn-outline-custom" id="deleteSelectedBtn"
+                            style="border-color: #dc3545; color: #dc3545;">
                             <i class="bi bi-trash"></i> Удалить выбранные
                         </button>
                         <span class="text-muted small ms-auto">
@@ -502,47 +514,43 @@ if (isset($_GET['edit'])) {
                             </thead>
                             <tbody>
                                 <?php foreach ($groups as $group): ?>
-                                <tr>
-                                    <td>
-                                        <input type="checkbox" 
-                                               class="form-check-input group-checkbox" 
-                                               data-id="<?php echo $group['id']; ?>">
-                                    </td>
-                                    <td>
-                                        <strong><?php echo htmlspecialchars($group['name']); ?></strong>
-                                    </td>
-                                    <td>
-                                        <?php echo $group['description'] ? htmlspecialchars($group['description']) : '<span class="text-muted">—</span>'; ?>
-                                    </td>
-                                    <td>
-                                        <span class="badge-student">
-                                            <i class="bi bi-person"></i> 
-                                            <?php echo $group['student_count']; ?>
-                                        </span>
-                                    </td>
-                                    <td>
-                                        <small class="text-muted">
-                                            <?php echo date('d.m.Y', strtotime($group['created_at'])); ?>
-                                        </small>
-                                    </td>
-                                    <td>
-                                        <div class="btn-group btn-group-sm" role="group">
-                                            <a href="?edit=<?php echo $group['id']; ?>" 
-                                               class="btn btn-outline-primary"
-                                               title="Редактировать">
-                                                <i class="bi bi-pencil"></i>
-                                            </a>
-                                            <button type="button" 
-                                                    class="btn btn-outline-danger delete-single" 
+                                    <tr>
+                                        <td>
+                                            <input type="checkbox" class="form-check-input group-checkbox"
+                                                data-id="<?php echo $group['id']; ?>">
+                                        </td>
+                                        <td>
+                                            <strong><?php echo htmlspecialchars($group['name']); ?></strong>
+                                        </td>
+                                        <td>
+                                            <?php echo $group['description'] ? htmlspecialchars($group['description']) : '<span class="text-muted">—</span>'; ?>
+                                        </td>
+                                        <td>
+                                            <span class="badge-student">
+                                                <i class="bi bi-person"></i>
+                                                <?php echo $group['student_count']; ?>
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <small class="text-muted">
+                                                <?php echo date('d.m.Y', strtotime($group['created_at'])); ?>
+                                            </small>
+                                        </td>
+                                        <td>
+                                            <div class="btn-group btn-group-sm" role="group">
+                                                <a href="?edit=<?php echo $group['id']; ?>" class="btn btn-outline-primary"
+                                                    title="Редактировать">
+                                                    <i class="bi bi-pencil"></i>
+                                                </a>
+                                                <button type="button" class="btn btn-outline-danger delete-single"
                                                     data-id="<?php echo $group['id']; ?>"
                                                     data-name="<?php echo htmlspecialchars($group['name']); ?>"
-                                                    data-student-count="<?php echo $group['student_count']; ?>"
-                                                    title="Удалить">
-                                                <i class="bi bi-trash"></i>
-                                            </button>
-                                        </div>
-                                    </td>
-                                </tr>
+                                                    data-student-count="<?php echo $group['student_count']; ?>" title="Удалить">
+                                                    <i class="bi bi-trash"></i>
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
                                 <?php endforeach; ?>
                             </tbody>
                         </table>
@@ -563,7 +571,7 @@ if (isset($_GET['edit'])) {
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body" id="deleteModalBody">
-                    
+
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
@@ -581,17 +589,17 @@ if (isset($_GET['edit'])) {
         let deleteStudentCount = 0;
         let isBulkDelete = false;
         let selectedIds = [];
-        
+
         const deleteModal = new bootstrap.Modal(document.getElementById('deleteModal'));
-        
+
         // Обработка одиночного удаления
         document.querySelectorAll('.delete-single').forEach(button => {
-            button.addEventListener('click', function() {
+            button.addEventListener('click', function () {
                 deleteId = this.dataset.id;
                 deleteName = this.dataset.name;
                 deleteStudentCount = parseInt(this.dataset.studentCount);
                 isBulkDelete = false;
-                
+
                 const modalBody = document.getElementById('deleteModalBody');
                 if (deleteStudentCount > 0) {
                     modalBody.innerHTML = `
@@ -610,13 +618,13 @@ if (isset($_GET['edit'])) {
                     `;
                     document.getElementById('confirmDeleteBtn').disabled = false;
                 }
-                
+
                 deleteModal.show();
             });
         });
-        
+
         // Подтверждение удаления
-        document.getElementById('confirmDeleteBtn').addEventListener('click', function() {
+        document.getElementById('confirmDeleteBtn').addEventListener('click', function () {
             if (isBulkDelete) {
                 // Массовое удаление
                 const container = document.getElementById('selectedIdsContainer');
@@ -634,51 +642,51 @@ if (isset($_GET['edit'])) {
                 const form = document.createElement('form');
                 form.method = 'POST';
                 form.action = '';
-                
+
                 const actionInput = document.createElement('input');
                 actionInput.type = 'hidden';
                 actionInput.name = 'action';
                 actionInput.value = 'delete';
-                
+
                 const idInput = document.createElement('input');
                 idInput.type = 'hidden';
                 idInput.name = 'id';
                 idInput.value = deleteId;
-                
+
                 form.appendChild(actionInput);
                 form.appendChild(idInput);
                 document.body.appendChild(form);
                 form.submit();
             }
         });
-        
+
         // Выделение всех чекбоксов
         const selectAllCheckbox = document.getElementById('selectAll');
         if (selectAllCheckbox) {
-            selectAllCheckbox.addEventListener('change', function() {
+            selectAllCheckbox.addEventListener('change', function () {
                 document.querySelectorAll('.group-checkbox').forEach(checkbox => {
                     checkbox.checked = this.checked;
                 });
             });
         }
-        
+
         // Массовое удаление
         const deleteSelectedBtn = document.getElementById('deleteSelectedBtn');
         if (deleteSelectedBtn) {
-            deleteSelectedBtn.addEventListener('click', function() {
+            deleteSelectedBtn.addEventListener('click', function () {
                 selectedIds = [];
                 let hasStudents = false;
                 let groupNames = [];
-                
+
                 document.querySelectorAll('.group-checkbox:checked').forEach(checkbox => {
                     const id = checkbox.dataset.id;
                     const row = checkbox.closest('tr');
                     const nameCell = row.cells[1];
                     const studentCountCell = row.cells[3];
-                    
+
                     const name = nameCell ? nameCell.textContent.trim() : '';
                     const studentCount = studentCountCell ? parseInt(studentCountCell.querySelector('.badge-student').textContent.match(/\d+/)[0]) : 0;
-                    
+
                     if (studentCount > 0) {
                         hasStudents = true;
                         groupNames.push(`${name} (${studentCount} студ.)`);
@@ -686,7 +694,7 @@ if (isset($_GET['edit'])) {
                         selectedIds.push(id);
                     }
                 });
-                
+
                 if (selectedIds.length === 0) {
                     if (hasStudents) {
                         alert('Выбранные группы содержат студентов и не могут быть удалены:\n' + groupNames.join('\n'));
@@ -695,10 +703,10 @@ if (isset($_GET['edit'])) {
                     }
                     return;
                 }
-                
+
                 isBulkDelete = true;
                 const modalBody = document.getElementById('deleteModalBody');
-                
+
                 let message = `<p>Вы действительно хотите удалить следующие группы (${selectedIds.length} шт.)?</p><ul>`;
                 document.querySelectorAll('.group-checkbox:checked').forEach(checkbox => {
                     const row = checkbox.closest('tr');
@@ -710,26 +718,26 @@ if (isset($_GET['edit'])) {
                     }
                 });
                 message += `</ul><p class="text-danger small">Это действие невозможно отменить.</p>`;
-                
+
                 modalBody.innerHTML = message;
                 deleteModal.show();
             });
         }
-        
+
         // Обновление состояния "Выбрать все"
         document.querySelectorAll('.group-checkbox').forEach(checkbox => {
-            checkbox.addEventListener('change', function() {
+            checkbox.addEventListener('change', function () {
                 if (selectAllCheckbox) {
                     const allChecked = document.querySelectorAll('.group-checkbox:checked').length === document.querySelectorAll('.group-checkbox').length;
                     selectAllCheckbox.checked = allChecked;
                 }
             });
         });
-        
+
         // Валидация формы
         const groupForm = document.getElementById('groupForm');
         if (groupForm) {
-            groupForm.addEventListener('submit', function(e) {
+            groupForm.addEventListener('submit', function (e) {
                 const nameInput = this.querySelector('input[name="name"]');
                 if (nameInput && !nameInput.value.trim()) {
                     e.preventDefault();
@@ -737,19 +745,20 @@ if (isset($_GET['edit'])) {
                 }
             });
         }
-        
+
         // Адаптация для мобильных устройств
         if ('ontouchstart' in window) {
             const buttons = document.querySelectorAll('button, .btn, .nav-back');
             buttons.forEach(button => {
-                button.addEventListener('touchstart', function() {
+                button.addEventListener('touchstart', function () {
                     this.style.transform = 'scale(0.98)';
                 });
-                button.addEventListener('touchend', function() {
+                button.addEventListener('touchend', function () {
                     this.style.transform = '';
                 });
             });
         }
     </script>
 </body>
+
 </html>
