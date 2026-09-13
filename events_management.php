@@ -55,6 +55,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     // Обработка удаления
     if ($_POST['action'] === 'delete') {
         $id = intval($_POST['event_id']);
+        $forceDelete = isset($_POST['force_delete']) && $_POST['force_delete'] === '1';
+        $deleteIcons = isset($_POST['delete_icons']) && $_POST['delete_icons'] === '1';
 
         try {
             // Проверяем, есть ли связанные иконки
@@ -63,11 +65,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $iconsCount = $stmt->fetch()['count'];
 
             if ($iconsCount > 0) {
-                $error = "Невозможно удалить событие, так как есть назначенные иконки! Сначала удалите иконки за это событие.";
-            } else {
+                if ($forceDelete) {
+                    // Пользователь подтвердил удаление с иконками
+                    if ($deleteIcons) {
+                        // Удаляем связанные иконки
+                        $stmt = $pdo->prepare("DELETE FROM student_icons_history WHERE event_id = ?");
+                        $stmt->execute([$id]);
+                    } else {
+                        // Оставляем иконки, но отвязываем их от события (event_id = NULL)
+                        $stmt = $pdo->prepare("UPDATE student_icons_history SET event_id = NULL WHERE event_id = ?");
+                        $stmt->execute([$id]);
+                    }
+                } else {
+                    // Первая попытка - предупреждение
+                    $error = "WARNING_ICONS_EXIST";
+                    $errorEventId = $id;
+                    $errorIconsCount = $iconsCount;
+                }
+            }
+
+            // Если нет предупреждения - удаляем
+            if (!isset($error) || $error !== "WARNING_ICONS_EXIST") {
                 $stmt = $pdo->prepare("DELETE FROM calendar_events WHERE id = ?");
                 $stmt->execute([$id]);
-                $success = "Событие удалено!";
+                $success = "Событие удалено!" . ($iconsCount > 0 && $deleteIcons ? " (вместе с $iconsCount иконками)" : "");
             }
         } catch (PDOException $e) {
             $error = "Ошибка: " . $e->getMessage();
@@ -77,9 +98,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     // Массовое удаление
     if ($_POST['action'] === 'mass_delete') {
         $ids = $_POST['event_ids'] ?? [];
+        $forceDelete = isset($_POST['force_delete']) && $_POST['force_delete'] === '1';
+        $deleteIcons = isset($_POST['delete_icons']) && $_POST['delete_icons'] === '1';
+
         if (!empty($ids)) {
             $deleted = 0;
             $errors = [];
+            $warningEvents = [];
+
             foreach ($ids as $id) {
                 try {
                     // Проверяем связанные иконки
@@ -87,9 +113,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     $stmt->execute([$id]);
                     $iconsCount = $stmt->fetch()['count'];
 
-                    if ($iconsCount > 0) {
-                        $errors[] = "Событие ID $id имеет назначенные иконки";
+                    if ($iconsCount > 0 && !$forceDelete) {
+                        // Собираем события с иконками для предупреждения
+                        $stmt = $pdo->prepare("SELECT title FROM calendar_events WHERE id = ?");
+                        $stmt->execute([$id]);
+                        $eventTitle = $stmt->fetch()['title'] ?? "ID $id";
+                        $warningEvents[] = [
+                            'id' => $id,
+                            'title' => $eventTitle,
+                            'icons_count' => $iconsCount
+                        ];
                     } else {
+                        // Удаляем или отвязываем иконки
+                        if ($iconsCount > 0) {
+                            if ($deleteIcons) {
+                                $stmt = $pdo->prepare("DELETE FROM student_icons_history WHERE event_id = ?");
+                                $stmt->execute([$id]);
+                            } else {
+                                $stmt = $pdo->prepare("UPDATE student_icons_history SET event_id = NULL WHERE event_id = ?");
+                                $stmt->execute([$id]);
+                            }
+                        }
+                        
                         $stmt = $pdo->prepare("DELETE FROM calendar_events WHERE id = ?");
                         $stmt->execute([$id]);
                         $deleted++;
@@ -98,9 +143,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     $errors[] = "Ошибка при удалении ID $id";
                 }
             }
-            $success = "Удалено событий: $deleted";
-            if (!empty($errors)) {
-                $error = implode('<br>', $errors);
+
+            if (!empty($warningEvents)) {
+                // Есть события с иконками - показываем предупреждение
+                $_SESSION['mass_delete_warning'] = [
+                    'events' => $warningEvents,
+                    'all_ids' => $ids
+                ];
+                $error = "WARNING_MASS_ICONS_EXIST";
+            } else {
+                $success = "Удалено событий: $deleted";
+                if (!empty($errors)) {
+                    $error = implode('<br>', $errors);
+                }
             }
         } else {
             $error = "Не выбраны события для удаления";
@@ -126,7 +181,8 @@ try {
 // Получение списка событий
 $events = [];
 try {
-    $sql = "SELECT e.*, g.name as group_name 
+    $sql = "SELECT e.*, g.name as group_name,
+            (SELECT COUNT(*) FROM student_icons_history sih WHERE sih.event_id = e.id) as icons_count
             FROM calendar_events e 
             LEFT JOIN `groups` g ON e.group_id = g.id 
             WHERE e.event_date BETWEEN ? AND ?";
@@ -166,6 +222,13 @@ try {
     $stats = $stmt->fetch();
 } catch (PDOException $e) {
     $stats = ['total' => 0, 'groups_count' => 0, 'upcoming' => 0];
+}
+
+// Получаем данные о предупреждении массового удаления
+$massDeleteWarning = null;
+if (isset($_SESSION['mass_delete_warning'])) {
+    $massDeleteWarning = $_SESSION['mass_delete_warning'];
+    unset($_SESSION['mass_delete_warning']);
 }
 ?>
 <!DOCTYPE html>
@@ -345,6 +408,10 @@ try {
             border-left-color: #764ba2;
         }
 
+        .event-card.has-icons {
+            border-left-color: #ff9800;
+        }
+
         .event-header {
             display: flex;
             align-items: flex-start;
@@ -373,6 +440,17 @@ try {
             padding: 2px 8px;
             border-radius: 12px;
             font-size: 0.7rem;
+        }
+
+        .event-badge-warning {
+            background: #ff9800;
+            color: white;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 0.7rem;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
         }
 
         .event-datetime {
@@ -707,6 +785,155 @@ try {
             font-size: 0.75rem;
             cursor: pointer;
         }
+
+        /* Модальное окно предупреждения */
+        .warning-modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 2100;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+        }
+
+        .warning-modal.active {
+            display: flex;
+        }
+
+        .warning-content {
+            background: white;
+            border-radius: 24px;
+            max-width: 450px;
+            width: 100%;
+            animation: slideUp 0.3s ease;
+            overflow: hidden;
+        }
+
+        .warning-header {
+            padding: 1.5rem;
+            background: linear-gradient(135deg, #ff9800 0%, #f57c00 100%);
+            color: white;
+            text-align: center;
+        }
+
+        .warning-header h3 {
+            margin: 0;
+            font-size: 1.2rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .warning-body {
+            padding: 1.5rem;
+        }
+
+        .warning-text {
+            font-size: 0.9rem;
+            color: #333;
+            margin-bottom: 1rem;
+            line-height: 1.5;
+        }
+
+        .warning-list {
+            max-height: 200px;
+            overflow-y: auto;
+            background: #fff3e0;
+            border-radius: 12px;
+            padding: 10px;
+            margin-bottom: 1rem;
+        }
+
+        .warning-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 6px 0;
+            border-bottom: 1px solid #ffe0b2;
+            font-size: 0.85rem;
+        }
+
+        .warning-item:last-child {
+            border-bottom: none;
+        }
+
+        .warning-option {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            padding: 12px;
+            background: #f8f9fa;
+            border-radius: 12px;
+            margin-bottom: 10px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .warning-option:hover {
+            background: #e8eaf6;
+        }
+
+        .warning-option input[type="radio"] {
+            margin-top: 3px;
+            cursor: pointer;
+        }
+
+        .warning-option-info {
+            flex: 1;
+        }
+
+        .warning-option-title {
+            font-weight: 600;
+            font-size: 0.9rem;
+            margin-bottom: 3px;
+        }
+
+        .warning-option-desc {
+            font-size: 0.75rem;
+            color: #666;
+        }
+
+        .warning-buttons {
+            display: flex;
+            gap: 10px;
+            padding: 1rem;
+            border-top: 1px solid #e0e0e0;
+        }
+
+        .warning-btn {
+            flex: 1;
+            padding: 10px;
+            border: none;
+            border-radius: 12px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.2s;
+            font-size: 0.9rem;
+        }
+
+        .warning-btn-cancel {
+            background: #e0e0e0;
+            color: #666;
+        }
+
+        .warning-btn-delete {
+            background: #f44336;
+            color: white;
+        }
+
+        .warning-btn-delete:hover {
+            background: #d32f2f;
+        }
+
+        .warning-btn:active {
+            transform: scale(0.98);
+        }
     </style>
 </head>
 
@@ -728,7 +955,7 @@ try {
             </div>
         <?php endif; ?>
 
-        <?php if (isset($error)): ?>
+        <?php if (isset($error) && $error !== "WARNING_ICONS_EXIST" && $error !== "WARNING_MASS_ICONS_EXIST"): ?>
             <div class="alert alert-danger alert-custom" id="errorAlert">
                 <?php echo htmlspecialchars($error); ?>
             </div>
@@ -816,6 +1043,8 @@ try {
         <!-- Список событий -->
         <form id="massDeleteForm" method="POST">
             <input type="hidden" name="action" value="mass_delete">
+            <input type="hidden" name="force_delete" id="massForceDelete" value="0">
+            <input type="hidden" name="delete_icons" id="massDeleteIcons" value="0">
             <div id="selectedIdsContainer"></div>
         </form>
 
@@ -827,7 +1056,8 @@ try {
             </div>
         <?php else: ?>
             <?php foreach ($events as $event): ?>
-                <div class="event-card" data-event-id="<?php echo $event['id']; ?>">
+                <div class="event-card <?php echo $event['icons_count'] > 0 ? 'has-icons' : ''; ?>" 
+                     data-event-id="<?php echo $event['id']; ?>">
                     <div class="event-header">
                         <input type="checkbox" class="event-checkbox" data-id="<?php echo $event['id']; ?>"
                             onchange="updateSelectedCount()">
@@ -835,6 +1065,11 @@ try {
                             <?php echo htmlspecialchars($event['title']); ?>
                             <?php if ($event['duration']): ?>
                                 <span class="event-badge"><?php echo $event['duration']; ?> мин</span>
+                            <?php endif; ?>
+                            <?php if ($event['icons_count'] > 0): ?>
+                                <span class="event-badge-warning" title="Этому событию назначены иконки">
+                                    🏆 <?php echo $event['icons_count']; ?>
+                                </span>
                             <?php endif; ?>
                         </div>
                     </div>
@@ -871,7 +1106,7 @@ try {
                             ✏️ Редактировать
                         </button>
                         <button class="icon-btn btn-delete"
-                            onclick="confirmDelete(<?php echo $event['id']; ?>, '<?php echo htmlspecialchars($event['title']); ?>')">
+                            onclick="confirmDelete(<?php echo $event['id']; ?>, '<?php echo htmlspecialchars($event['title']); ?>', <?php echo $event['icons_count']; ?>)">
                             🗑️ Удалить
                         </button>
                     </div>
@@ -939,14 +1174,55 @@ try {
         </div>
     </div>
 
+    <!-- Модальное окно предупреждения об удалении -->
+    <div id="warningModal" class="warning-modal">
+        <div class="warning-content">
+            <div class="warning-header">
+                <h3>⚠️ Внимание!</h3>
+            </div>
+            <div class="warning-body">
+                <div class="warning-text" id="warningText">
+                    Этому событию назначены иконки. Выберите действие:
+                </div>
+                <div id="warningEventsList"></div>
+                
+                <label class="warning-option">
+                    <input type="radio" name="delete_option" value="unlink" checked>
+                    <div class="warning-option-info">
+                        <div class="warning-option-title">🔗 Отвязать иконки</div>
+                        <div class="warning-option-desc">Иконки останутся у студентов, но перестанут быть привязанными к событию</div>
+                    </div>
+                </label>
+                
+                <label class="warning-option">
+                    <input type="radio" name="delete_option" value="delete_icons">
+                    <div class="warning-option-info">
+                        <div class="warning-option-title">🗑️ Удалить иконки вместе с событием</div>
+                        <div class="warning-option-desc">Все иконки, назначенные за это событие, будут удалены</div>
+                    </div>
+                </label>
+            </div>
+            <div class="warning-buttons">
+                <button class="warning-btn warning-btn-cancel" onclick="closeWarningModal()">Отмена</button>
+                <button class="warning-btn warning-btn-delete" onclick="executeDelete()">Удалить</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Форма для удаления -->
     <form id="deleteForm" method="POST" style="display: none;">
         <input type="hidden" name="action" value="delete">
         <input type="hidden" id="delete_event_id" name="event_id">
+        <input type="hidden" id="delete_force" name="force_delete" value="0">
+        <input type="hidden" id="delete_icons_flag" name="delete_icons" value="0">
     </form>
 
     <script>
         let selectedEvents = new Set();
+        let pendingDeleteId = null;
+        let pendingDeleteIsMass = false;
+        let pendingMassIds = [];
+        let massDeleteWarnings = <?php echo json_encode($massDeleteWarning); ?>;
 
         function setGroup(groupId) {
             document.getElementById('group_id').value = groupId;
@@ -1018,10 +1294,25 @@ try {
             document.getElementById('eventModal').classList.remove('active');
         }
 
-        function confirmDelete(id, title) {
-            if (confirm(`Вы уверены, что хотите удалить событие "${title}"?\n\nЭто действие нельзя отменить. Если есть назначенные иконки, удаление будет невозможно.`)) {
-                document.getElementById('delete_event_id').value = id;
-                document.getElementById('deleteForm').submit();
+        function confirmDelete(id, title, iconsCount) {
+            if (iconsCount > 0) {
+                // Показываем предупреждение с выбором действия
+                pendingDeleteId = id;
+                pendingDeleteIsMass = false;
+                
+                document.getElementById('warningText').textContent = 
+                    `Событию "${title}" назначено иконок: ${iconsCount}. Выберите действие:`;
+                document.getElementById('warningEventsList').innerHTML = '';
+                
+                document.getElementById('warningModal').classList.add('active');
+            } else {
+                // Обычное удаление без иконок
+                if (confirm(`Вы уверены, что хотите удалить событие "${title}"?\n\nЭто действие нельзя отменить.`)) {
+                    document.getElementById('delete_event_id').value = id;
+                    document.getElementById('delete_force').value = '0';
+                    document.getElementById('delete_icons_flag').value = '0';
+                    document.getElementById('deleteForm').submit();
+                }
             }
         }
 
@@ -1032,18 +1323,88 @@ try {
                 return;
             }
 
-            if (confirm(`Вы уверены, что хотите удалить ${selectedIds.length} событие(й)?\n\nСобытия с назначенными иконками не будут удалены.`)) {
-                const container = document.getElementById('selectedIdsContainer');
-                container.innerHTML = '';
-                selectedIds.forEach(id => {
-                    const input = document.createElement('input');
-                    input.type = 'hidden';
-                    input.name = 'event_ids[]';
-                    input.value = id;
-                    container.appendChild(input);
+            // Проверяем, есть ли среди выбранных события с иконками
+            let hasIcons = false;
+            let totalIcons = 0;
+            const eventsWithIcons = [];
+            
+            selectedIds.forEach(id => {
+                const card = document.querySelector(`.event-card[data-event-id="${id}"]`);
+                if (card && card.classList.contains('has-icons')) {
+                    hasIcons = true;
+                    const badge = card.querySelector('.event-badge-warning');
+                    if (badge) {
+                        const count = parseInt(badge.textContent.replace('🏆', '').trim()) || 0;
+                        totalIcons += count;
+                        const title = card.querySelector('.event-title').textContent.trim().split('  ')[0];
+                        eventsWithIcons.push({ title: title, count: count });
+                    }
+                }
+            });
+
+            if (hasIcons) {
+                // Показываем предупреждение для массового удаления
+                pendingDeleteIsMass = true;
+                pendingMassIds = selectedIds;
+                
+                document.getElementById('warningText').textContent = 
+                    `Среди выбранных событий есть те, которым назначены иконки (всего: ${totalIcons}). Выберите действие:`;
+                
+                let listHtml = '<div class="warning-list">';
+                eventsWithIcons.forEach(e => {
+                    listHtml += `<div class="warning-item"><span>${e.title}</span><span>🏆 ${e.count}</span></div>`;
                 });
-                document.getElementById('massDeleteForm').submit();
+                listHtml += '</div>';
+                document.getElementById('warningEventsList').innerHTML = listHtml;
+                
+                document.getElementById('warningModal').classList.add('active');
+            } else {
+                // Обычное массовое удаление без иконок
+                if (confirm(`Вы уверены, что хотите удалить ${selectedIds.length} событие(й)?\n\nЭто действие нельзя отменить.`)) {
+                    executeMassDelete(selectedIds, false, false);
+                }
             }
+        }
+
+        function closeWarningModal() {
+            document.getElementById('warningModal').classList.remove('active');
+            pendingDeleteId = null;
+            pendingDeleteIsMass = false;
+            pendingMassIds = [];
+        }
+
+        function executeDelete() {
+            const deleteOption = document.querySelector('input[name="delete_option"]:checked').value;
+            const deleteIcons = deleteOption === 'delete_icons';
+            
+            if (pendingDeleteIsMass) {
+                // Массовое удаление
+                executeMassDelete(pendingMassIds, true, deleteIcons);
+            } else if (pendingDeleteId) {
+                // Одиночное удаление
+                document.getElementById('delete_event_id').value = pendingDeleteId;
+                document.getElementById('delete_force').value = '1';
+                document.getElementById('delete_icons_flag').value = deleteIcons ? '1' : '0';
+                document.getElementById('deleteForm').submit();
+            }
+            
+            closeWarningModal();
+        }
+
+        function executeMassDelete(ids, force, deleteIcons) {
+            const container = document.getElementById('selectedIdsContainer');
+            container.innerHTML = '';
+            ids.forEach(id => {
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = 'event_ids[]';
+                input.value = id;
+                container.appendChild(input);
+            });
+            
+            document.getElementById('massForceDelete').value = force ? '1' : '0';
+            document.getElementById('massDeleteIcons').value = deleteIcons ? '1' : '0';
+            document.getElementById('massDeleteForm').submit();
         }
 
         function toggleSelectAll() {
@@ -1091,6 +1452,30 @@ try {
             if (e.target === this) closeModal();
         });
 
+        document.getElementById('warningModal').addEventListener('click', function (e) {
+            if (e.target === this) closeWarningModal();
+        });
+
+        // Если есть предупреждение массового удаления - показываем модальное окно
+        if (massDeleteWarnings && massDeleteWarnings.events && massDeleteWarnings.events.length > 0) {
+            document.addEventListener('DOMContentLoaded', function() {
+                pendingDeleteIsMass = true;
+                pendingMassIds = massDeleteWarnings.all_ids || [];
+                
+                document.getElementById('warningText').textContent = 
+                    `Среди выбранных событий есть те, которым назначены иконки. Выберите действие:`;
+                
+                let listHtml = '<div class="warning-list">';
+                massDeleteWarnings.events.forEach(e => {
+                    listHtml += `<div class="warning-item"><span>${e.title}</span><span>🏆 ${e.icons_count}</span></div>`;
+                });
+                listHtml += '</div>';
+                document.getElementById('warningEventsList').innerHTML = listHtml;
+                
+                document.getElementById('warningModal').classList.add('active');
+            });
+        }
+
         // Автоскрытие алертов
         setTimeout(() => {
             const alerts = document.querySelectorAll('.alert-custom');
@@ -1113,6 +1498,7 @@ try {
             }
             if (e.key === 'Escape') {
                 closeModal();
+                closeWarningModal();
             }
         });
     </script>

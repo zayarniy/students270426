@@ -6,6 +6,48 @@ if (!isAuthenticated()) {
     exit;
 }
 
+// ============ ОБРАБОТКА ДОБАВЛЕНИЯ СОБЫТИЯ ============
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'add_event') {
+    $title = trim($_POST['title'] ?? 'Урок');
+    $description = trim($_POST['description'] ?? '');
+    $event_date = $_POST['event_date'] ?? '';
+    $event_time = $_POST['event_time'] ?? '';
+    $duration = intval($_POST['duration'] ?? 60);
+    $group_id = intval($_POST['group_id'] ?? 0);
+
+    if ($event_date && $group_id > 0) {
+        try {
+            $stmt = $pdo->prepare("INSERT INTO calendar_events (title, description, event_date, event_time, duration, group_id) VALUES (?, ?, ?, ?, ?, ?)");
+            $stmt->execute([$title, $description, $event_date, $event_time ?: null, $duration, $group_id]);
+            
+            // Редирект на ту же страницу с сохранением группы и диапазона
+            $redirectUrl = 'assign_icons_by_event.php?group_id=' . $group_id;
+            if (isset($_POST['date_range'])) {
+                $redirectUrl .= '&date_range=' . urlencode($_POST['date_range']);
+            }
+            if (isset($_POST['date_from'])) {
+                $redirectUrl .= '&date_from=' . urlencode($_POST['date_from']);
+            }
+            if (isset($_POST['date_to'])) {
+                $redirectUrl .= '&date_to=' . urlencode($_POST['date_to']);
+            }
+            $redirectUrl .= '&success=1';
+            
+            header('Location: ' . $redirectUrl);
+            exit;
+        } catch (PDOException $e) {
+            $error = "Ошибка: " . $e->getMessage();
+        }
+    } else {
+        $error = "Заполните обязательные поля (Дата и Группа)!";
+    }
+}
+
+// ============ ПОКАЗ СООБЩЕНИЯ ОБ УСПЕХЕ ПОСЛЕ РЕДИРЕКТА ============
+if (isset($_GET['success']) && $_GET['success'] == '1') {
+    $success = "Событие успешно добавлено!";
+}
+
 // Функция для определения дат семестра
 function getSemesterDates()
 {
@@ -425,6 +467,51 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             color: white;
         }
 
+        /* Кнопка "Добавить событие" */
+        .add-event-bar {
+            background: white;
+            border-radius: 16px;
+            padding: 1rem;
+            margin-bottom: 1rem;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .btn-add-event {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 20px;
+            background: linear-gradient(135deg, #4caf50 0%, #388e3c 100%);
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            box-shadow: 0 2px 8px rgba(76, 175, 80, 0.3);
+        }
+
+        .btn-add-event:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(76, 175, 80, 0.4);
+        }
+
+        .btn-add-event:active {
+            transform: scale(0.98);
+        }
+
+        .add-event-hint {
+            font-size: 0.8rem;
+            color: #666;
+            flex: 1;
+            min-width: 200px;
+        }
+
         .custom-range {
             display: none;
             gap: 10px;
@@ -742,7 +829,7 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             border-color: #667eea;
         }
 
-        /* Модальное окно выбора иконок */
+        /* Модальное окно */
         .modal-custom {
             display: none;
             position: fixed;
@@ -766,7 +853,7 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             border-radius: 24px;
             max-width: 500px;
             width: 100%;
-            max-height: 80vh;
+            max-height: 90vh;
             overflow-y: auto;
             animation: slideUp 0.3s ease;
         }
@@ -792,6 +879,7 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             position: sticky;
             top: 0;
             background: white;
+            border-radius: 24px 24px 0 0;
         }
 
         .modal-header h3 {
@@ -809,6 +897,45 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
 
         .modal-body {
             padding: 1.2rem;
+        }
+
+        .form-group {
+            margin-bottom: 1rem;
+        }
+
+        .form-label {
+            display: block;
+            margin-bottom: 0.4rem;
+            font-weight: 500;
+            font-size: 0.85rem;
+        }
+
+        .form-control,
+        .form-select {
+            width: 100%;
+            padding: 8px 12px;
+            border: 1px solid #ddd;
+            border-radius: 10px;
+            font-size: 0.9rem;
+        }
+
+        .form-control:focus,
+        .form-select:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .btn-submit {
+            width: 100%;
+            padding: 10px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 0.95rem;
+            font-weight: 600;
+            cursor: pointer;
         }
 
         .icons-selector {
@@ -856,6 +983,30 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
         .empty-icon {
             font-size: 4rem;
             margin-bottom: 1rem;
+        }
+
+        /* Алерты */
+        .alert-custom {
+            position: fixed;
+            top: 70px;
+            left: 1rem;
+            right: 1rem;
+            max-width: 600px;
+            margin: 0 auto;
+            z-index: 1500;
+            animation: slideDown 0.3s ease;
+        }
+
+        @keyframes slideDown {
+            from {
+                transform: translateY(-100px);
+                opacity: 0;
+            }
+
+            to {
+                transform: translateY(0);
+                opacity: 1;
+            }
         }
 
         .toast-message {
@@ -1044,6 +1195,11 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
                 height: 24px;
                 font-size: 0.9rem;
             }
+
+            .btn-add-event {
+                width: 100%;
+                justify-content: center;
+            }
         }
     </style>
 </head>
@@ -1060,6 +1216,18 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
     </div>
 
     <div class="container-custom">
+        <?php if (isset($success)): ?>
+            <div class="alert alert-success alert-custom" id="successAlert">
+                <?php echo htmlspecialchars($success); ?>
+            </div>
+        <?php endif; ?>
+
+        <?php if (isset($error)): ?>
+            <div class="alert alert-danger alert-custom" id="errorAlert">
+                <?php echo htmlspecialchars($error); ?>
+            </div>
+        <?php endif; ?>
+
         <!-- Выбор группы -->
         <div class="group-selector">
             <label style="font-weight: 500; font-size: 0.9rem;">Выберите группу:</label>
@@ -1072,6 +1240,19 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
                 <?php endforeach; ?>
             </div>
         </div>
+
+        <!-- Кнопка "Добавить событие" -->
+        <?php if ($selectedGroup > 0): ?>
+        <div class="add-event-bar">
+            <button type="button" class="btn-add-event" onclick="openAddEventModal()">
+                <span>➕</span>
+                <span>Добавить событие</span>
+            </button>
+            <div class="add-event-hint">
+                💡 Создайте новое событие для выбранной группы. После создания событие появится в таблице назначения иконок.
+            </div>
+        </div>
+        <?php endif; ?>
 
         <!-- Выбор диапазона дат -->
         <div class="date-range-panel">
@@ -1121,8 +1302,9 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
                 <div class="empty-icon">📅</div>
                 <h5>Нет событий</h5>
                 <p class="text-muted">В выбранном диапазоне нет событий для этой группы.</p>
-                <a href="events_management.php?group_id=<?php echo $selectedGroup; ?>" class="btn btn-primary mt-3">Создать
-                    событие</a>
+                <button type="button" class="btn btn-success mt-3" onclick="openAddEventModal()">
+                    ➕ Добавить событие
+                </button>
             </div>
         <?php else: ?>
             <!-- Обертка с горизонтальным скроллом -->
@@ -1238,6 +1420,62 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
         <?php endif; ?>
     </div>
 
+    <!-- Модальное окно добавления события -->
+    <div id="addEventModal" class="modal-custom">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>➕ Добавить событие</h3>
+                <button class="modal-close" onclick="closeAddEventModal()">×</button>
+            </div>
+            <div class="modal-body">
+                <form method="POST" id="addEventForm">
+                    <input type="hidden" name="action" value="add_event">
+
+                    <div class="form-group">
+                        <label class="form-label">Название события *</label>
+                        <input type="text" class="form-control" name="title" id="new_event_title" value="Урок" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Группа *</label>
+                        <select class="form-select" name="group_id" id="new_event_group_id" required>
+                            <option value="">Выберите группу</option>
+                            <?php foreach ($groups as $group): ?>
+                                <option value="<?php echo $group['id']; ?>" <?php echo $selectedGroup == $group['id'] ? 'selected' : ''; ?>>
+                                    <?php echo htmlspecialchars($group['name']); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Дата *</label>
+                        <input type="date" class="form-control" name="event_date" id="new_event_date" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Время</label>
+                        <input type="time" class="form-control" name="event_time" id="new_event_time">
+                        <small class="text-muted">Необязательно</small>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Продолжительность (минуты)</label>
+                        <input type="number" class="form-control" name="duration" id="new_event_duration" value="60" min="1" max="1440">
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Описание</label>
+                        <textarea class="form-control" name="description" id="new_event_description" rows="2"
+                            placeholder="Дополнительная информация о событии..."></textarea>
+                    </div>
+
+                    <button type="submit" class="btn-submit">Сохранить событие</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
     <!-- Модальное окно выбора иконок -->
     <div id="iconSelectorModal" class="modal-custom">
         <div class="modal-content">
@@ -1290,6 +1528,29 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
         let currentMode = 'event';
         let autoRefreshInterval = null;
         let pendingRemoveData = null;
+
+        // ============ ДОБАВЛЕНИЕ СОБЫТИЯ ============
+        function openAddEventModal() {
+            // Устанавливаем текущую дату по умолчанию
+            const today = new Date().toISOString().split('T')[0];
+            document.getElementById('new_event_date').value = today;
+            document.getElementById('new_event_title').value = 'Урок';
+            document.getElementById('new_event_duration').value = '60';
+            document.getElementById('new_event_time').value = '';
+            document.getElementById('new_event_description').value = '';
+            
+            // Устанавливаем выбранную группу
+            const groupSelect = document.getElementById('new_event_group_id');
+            if (groupSelect) {
+                groupSelect.value = '<?php echo $selectedGroup; ?>';
+            }
+            
+            document.getElementById('addEventModal').classList.add('active');
+        }
+
+        function closeAddEventModal() {
+            document.getElementById('addEventModal').classList.remove('active');
+        }
 
         // Выбор группы
         function selectGroup(groupId) {
@@ -1557,7 +1818,6 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
         }
 
         // Перезагрузка ячейки события
-        // Перезагрузка ячейки события
         async function reloadCell(studentId, eventId) {
             const cell = document.getElementById(`icons-cell-${studentId}-${eventId}`);
             if (!cell) return;
@@ -1568,7 +1828,7 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
                 const response = await fetch(`${window.location.href}&ajax=get_icons&student_id=${studentId}&event_id=${eventId}`);
                 const icons = await response.json();
 
-                // Получаем имя студента из DOM или из сохраненных данных
+                // Получаем имя студента из DOM
                 const studentRow = document.getElementById(`student-row-${studentId}`);
                 let studentName = '';
                 if (studentRow) {
@@ -1581,17 +1841,17 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
                 let html = '';
                 icons.forEach(icon => {
                     html += `
-                <span class="assigned-icon" data-tooltip="${escapeHtml(icon.name)}" 
-                      onclick="event.stopPropagation(); confirmRemoveIcon(${studentId}, ${icon.icon_id}, ${eventId}, '${escapeHtml(icon.name)}', '${escapeHtml(studentName)}')">
-                    <span style="color: ${icon.color}">${icon.unicode_char}</span>
-                    <span class="tooltip-text">${escapeHtml(icon.name)}</span>
-                </span>
-            `;
+                        <span class="assigned-icon" data-tooltip="${escapeHtml(icon.name)}" 
+                              onclick="event.stopPropagation(); confirmRemoveIcon(${studentId}, ${icon.icon_id}, ${eventId}, '${escapeHtml(icon.name)}', '${escapeHtml(studentName)}')">
+                            <span style="color: ${icon.color}">${icon.unicode_char}</span>
+                            <span class="tooltip-text">${escapeHtml(icon.name)}</span>
+                        </span>
+                    `;
                 });
                 html += `<span class="add-icon-btn" data-tooltip="Добавить иконку" onclick="openIconSelector(${studentId}, ${eventId})">
-                    +
-                    <span class="tooltip-text">Добавить иконку</span>
-                </span>`;
+                            +
+                            <span class="tooltip-text">Добавить иконку</span>
+                        </span>`;
 
                 cell.innerHTML = html;
             } catch (error) {
@@ -1666,7 +1926,7 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             return div.innerHTML;
         }
 
-        // Закрытие модального окна
+        // Закрытие модального окна выбора иконок
         function closeModal() {
             document.getElementById('iconSelectorModal').classList.remove('active');
             currentStudentId = null;
@@ -1725,13 +1985,25 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             setTimeout(checkScroll, 100);
             window.addEventListener('resize', checkScroll);
 
-            // Закрытие модального окна подтверждения по клику на фон
+            // Закрытие модальных окон по клику на фон
             document.getElementById('confirmModal').addEventListener('click', function (e) {
                 if (e.target === this) closeConfirmModal();
             });
+
+            document.getElementById('addEventModal').addEventListener('click', function (e) {
+                if (e.target === this) closeAddEventModal();
+            });
+
+            // Автоскрытие алертов
+            setTimeout(() => {
+                const alerts = document.querySelectorAll('.alert-custom');
+                alerts.forEach(alert => {
+                    setTimeout(() => alert.style.display = 'none', 3000);
+                });
+            }, 100);
         });
 
-        // Закрытие модального окна по клику на фон
+        // Закрытие модального окна выбора иконок по клику на фон
         document.getElementById('iconSelectorModal').addEventListener('click', function (e) {
             if (e.target === this) closeModal();
         });
@@ -1739,6 +2011,19 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
         // Остановка автообновления
         window.addEventListener('beforeunload', function () {
             if (autoRefreshInterval) clearInterval(autoRefreshInterval);
+        });
+
+        // Горячие клавиши
+        document.addEventListener('keydown', function (e) {
+            if (e.ctrlKey && e.key === 'n') {
+                e.preventDefault();
+                openAddEventModal();
+            }
+            if (e.key === 'Escape') {
+                closeModal();
+                closeConfirmModal();
+                closeAddEventModal();
+            }
         });
     </script>
 </body>
