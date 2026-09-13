@@ -5,7 +5,14 @@ if (!isAuthenticated()) {
     header('Location: login.php');
     exit;
 }
-
+// В начале файла assign_icons_by_event.php добавьте загрузку банка событий
+$eventBank = [];
+try {
+    $stmt = $pdo->query("SELECT * FROM event_bank WHERE is_active = 1 ORDER BY sort_order ASC, title ASC");
+    $eventBank = $stmt->fetchAll();
+} catch (PDOException $e) {
+    // Игнорируем
+}
 // ============ ОБРАБОТКА ДОБАВЛЕНИЯ СОБЫТИЯ ============
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'add_event') {
     $title = trim($_POST['title'] ?? 'Урок');
@@ -19,7 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         try {
             $stmt = $pdo->prepare("INSERT INTO calendar_events (title, description, event_date, event_time, duration, group_id) VALUES (?, ?, ?, ?, ?, ?)");
             $stmt->execute([$title, $description, $event_date, $event_time ?: null, $duration, $group_id]);
-            
+
             // Редирект на ту же страницу с сохранением группы и диапазона
             $redirectUrl = 'assign_icons_by_event.php?group_id=' . $group_id;
             if (isset($_POST['date_range'])) {
@@ -32,7 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 $redirectUrl .= '&date_to=' . urlencode($_POST['date_to']);
             }
             $redirectUrl .= '&success=1';
-            
+
             header('Location: ' . $redirectUrl);
             exit;
         } catch (PDOException $e) {
@@ -44,9 +51,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 }
 
 // ============ ПОКАЗ СООБЩЕНИЯ ОБ УСПЕХЕ ПОСЛЕ РЕДИРЕКТА ============
+/*
 if (isset($_GET['success']) && $_GET['success'] == '1') {
     $success = "Событие успешно добавлено!";
-}
+}*/
 
 // Функция для определения дат семестра
 function getSemesterDates()
@@ -1243,15 +1251,16 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
 
         <!-- Кнопка "Добавить событие" -->
         <?php if ($selectedGroup > 0): ?>
-        <div class="add-event-bar">
-            <button type="button" class="btn-add-event" onclick="openAddEventModal()">
-                <span>➕</span>
-                <span>Добавить событие</span>
-            </button>
-            <div class="add-event-hint">
-                💡 Создайте новое событие для выбранной группы. После создания событие появится в таблице назначения иконок.
+            <div class="add-event-bar">
+                <button type="button" class="btn-add-event" onclick="openAddEventModal()">
+                    <span>➕</span>
+                    <span>Добавить событие</span>
+                </button>
+                <div class="add-event-hint">
+                    💡 Создайте новое событие для выбранной группы. После создания событие появится в таблице назначения
+                    иконок.
+                </div>
             </div>
-        </div>
         <?php endif; ?>
 
         <!-- Выбор диапазона дат -->
@@ -1432,6 +1441,22 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
                     <input type="hidden" name="action" value="add_event">
 
                     <div class="form-group">
+                        <label class="form-label">Событие из банка</label>
+                        <select class="form-select" id="bank_event_select" onchange="selectFromBank()">
+                            <option value="">-- Выбрать из банка --</option>
+                            <?php foreach ($eventBank as $bankEvent): ?>
+                                <option value="<?php echo $bankEvent['id']; ?>"
+                                    data-title="<?php echo htmlspecialchars($bankEvent['title']); ?>"
+                                    data-description="<?php echo htmlspecialchars($bankEvent['description']); ?>"
+                                    data-duration="<?php echo $bankEvent['duration']; ?>">
+                                    <?php echo htmlspecialchars($bankEvent['title']); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                        <small class="text-muted">Или введите название вручную ниже</small>
+                    </div>
+
+                    <div class="form-group">
                         <label class="form-label">Название события *</label>
                         <input type="text" class="form-control" name="title" id="new_event_title" value="Урок" required>
                     </div>
@@ -1461,7 +1486,8 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
 
                     <div class="form-group">
                         <label class="form-label">Продолжительность (минуты)</label>
-                        <input type="number" class="form-control" name="duration" id="new_event_duration" value="60" min="1" max="1440">
+                        <input type="number" class="form-control" name="duration" id="new_event_duration" value="60"
+                            min="1" max="1440">
                     </div>
 
                     <div class="form-group">
@@ -1538,13 +1564,13 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
             document.getElementById('new_event_duration').value = '60';
             document.getElementById('new_event_time').value = '';
             document.getElementById('new_event_description').value = '';
-            
+
             // Устанавливаем выбранную группу
             const groupSelect = document.getElementById('new_event_group_id');
             if (groupSelect) {
                 groupSelect.value = '<?php echo $selectedGroup; ?>';
             }
-            
+
             document.getElementById('addEventModal').classList.add('active');
         }
 
@@ -1554,13 +1580,16 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
 
         // Выбор группы
         function selectGroup(groupId) {
+            localStorage.setItem('assign_icons_group_id', groupId);
             const url = new URL(window.location.href);
             url.searchParams.set('group_id', groupId);
             window.location.href = url.toString();
         }
 
         // Установка диапазона дат
+        // Обновляем функции выбора
         function setDateRange(range) {
+            localStorage.setItem('assign_icons_date_range', range);
             const url = new URL(window.location.href);
             url.searchParams.set('date_range', range);
             url.searchParams.delete('date_from');
@@ -1981,26 +2010,32 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
 
         // Инициализация
         document.addEventListener('DOMContentLoaded', function () {
-            startAutoRefresh();
-            setTimeout(checkScroll, 100);
-            window.addEventListener('resize', checkScroll);
+            const urlParams = new URLSearchParams(window.location.search);
+            const hasGroup = urlParams.has('group_id');
+            const hasRange = urlParams.has('date_range');
 
-            // Закрытие модальных окон по клику на фон
-            document.getElementById('confirmModal').addEventListener('click', function (e) {
-                if (e.target === this) closeConfirmModal();
-            });
+            // Если в URL нет параметров — восстанавливаем из localStorage
+            if (!hasGroup && !hasRange) {
+                const savedGroup = localStorage.getItem('assign_icons_group_id');
+                const savedRange = localStorage.getItem('assign_icons_date_range');
+                const savedFrom = localStorage.getItem('assign_icons_date_from');
+                const savedTo = localStorage.getItem('assign_icons_date_to');
 
-            document.getElementById('addEventModal').addEventListener('click', function (e) {
-                if (e.target === this) closeAddEventModal();
-            });
+                if (savedGroup || savedRange) {
+                    const url = new URL(window.location.href);
+                    if (savedGroup) url.searchParams.set('group_id', savedGroup);
+                    if (savedRange) url.searchParams.set('date_range', savedRange);
+                    if (savedFrom) url.searchParams.set('date_from', savedFrom);
+                    if (savedTo) url.searchParams.set('date_to', savedTo);
+                    window.location.href = url.toString();
+                }
+            }
 
-            // Автоскрытие алертов
-            setTimeout(() => {
-                const alerts = document.querySelectorAll('.alert-custom');
-                alerts.forEach(alert => {
-                    setTimeout(() => alert.style.display = 'none', 3000);
-                });
-            }, 100);
+            // Сохраняем текущие параметры
+            if (hasGroup) localStorage.setItem('assign_icons_group_id', urlParams.get('group_id'));
+            if (hasRange) localStorage.setItem('assign_icons_date_range', urlParams.get('date_range'));
+            if (urlParams.has('date_from')) localStorage.setItem('assign_icons_date_from', urlParams.get('date_from'));
+            if (urlParams.has('date_to')) localStorage.setItem('assign_icons_date_to', urlParams.get('date_to'));
         });
 
         // Закрытие модального окна выбора иконок по клику на фон
@@ -2025,6 +2060,17 @@ if (isset($_GET['ajax']) && $_GET['ajax'] == 'get_icons' && isset($_GET['student
                 closeAddEventModal();
             }
         });
+
+        function selectFromBank() {
+            const select = document.getElementById('bank_event_select');
+            const option = select.options[select.selectedIndex];
+
+            if (option.value) {
+                document.getElementById('new_event_title').value = option.dataset.title || '';
+                document.getElementById('new_event_description').value = option.dataset.description || '';
+                document.getElementById('new_event_duration').value = option.dataset.duration || '60';
+            }
+        }
     </script>
 </body>
 

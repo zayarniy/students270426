@@ -10,18 +10,11 @@ if (!isAuthenticated()) {
 // Ссылки на модули (можно редактировать вручную)
 $modules = [
     [
-        'name' => 'Экспорт в CSV',
-        'description' => 'Экспорт данных студентов и иконок в CSV файл',
-        'icon' => '📤',
-        'url' => 'export_csv.php',
-        'color' => '#4CAF50'
-    ],
-    [
-        'name' => 'Анализ иконок',
-        'description' => 'Поиск студентов по выбранным иконкам (И/ИЛИ)',
-        'icon' => '📊',
-        'url' => 'icons_analysis.php',
-        'color' => '#FF9800'
+        'name' => 'Просмотр информации',
+        'description' => 'Просмотр информации о студентах',
+        'icon' => '👁️',
+        'url' => 'students_view.php',
+        'color' => '#2196F3'
     ],
     [
         'name' => 'Иконки по событиям',
@@ -38,18 +31,33 @@ $modules = [
         'color' => '#FF9800'
     ],
     [
+        'name' => 'Экспорт в CSV',
+        'description' => 'Экспорт данных студентов и иконок в CSV файл',
+        'icon' => '📤',
+        'url' => 'export_csv.php',
+        'color' => '#4CAF50'
+    ],
+    [
+        'name' => 'Анализ иконок',
+        'description' => 'Поиск студентов по выбранным иконкам (И/ИЛИ)',
+        'icon' => '📊',
+        'url' => 'icons_analysis.php',
+        'color' => '#FF9800'
+    ],
+    [
         'name' => 'Управление группами',
         'description' => 'Создание и редактирование групп студентов',
         'icon' => '📚',
         'url' => 'groups_management.php',
         'color' => '#FF9800'
     ],
+
     [
-        'name' => 'Просмотр информации',
-        'description' => 'Просмотр информации о студентах',
-        'icon' => '👁️',
-        'url' => 'students_view.php',
-        'color' => '#2196F3'
+        'name' => 'Банк событий',
+        'description' => 'Шаблоны типовых событий для быстрого создания',
+        'icon' => '🏦',
+        'url' => 'event_bank.php',
+        'color' => '#4CAF50'
     ],
     [
         'name' => 'Назначение иконок',
