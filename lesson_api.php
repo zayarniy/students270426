@@ -548,6 +548,253 @@ if (!isAuthenticated()) {
     jsonError('Не авторизован', 401);
 }
 
+// ============================================================
+//  УПРАВЛЕНИЕ УРОКАМИ (просмотр/редактирование/удаление)
+// ============================================================
+
+// Получить полную информацию об уроке для просмотра
+if ($action === 'view_full') {
+    if (!$lessonId)
+        jsonError('Нет ID урока');
+
+    $lesson = getLesson($pdo, $lessonId);
+    if (!$lesson)
+        jsonError('Урок не найден', 404);
+
+    $students = getLessonStudents($pdo, $lesson);
+    $emotions = getLessonEmotions($pdo, $lessonId, 500);
+    $icons = getAllIcons($pdo);
+
+    // Статистика по эмоциям
+    $emotionStats = [];
+    $stmt = $pdo->prepare("
+        SELECT emotion, COUNT(*) as cnt
+        FROM lesson_emotions
+        WHERE lesson_id = ?
+        GROUP BY emotion
+    ");
+    $stmt->execute([$lessonId]);
+    foreach ($stmt->fetchAll() as $row) {
+        $emotionStats[$row['emotion']] = (int) $row['cnt'];
+    }
+
+    $attendanceCount = 0;
+    $lateCount = 0;
+    foreach ($students as $s) {
+        if ($s['is_connected'])
+            $attendanceCount++;
+        if ($s['is_late'])
+            $lateCount++;
+    }
+
+    jsonResponse([
+        'success' => true,
+        'lesson' => [
+            'id' => (int) $lesson['id'],
+            'event_id' => (int) $lesson['event_id'],
+            'code' => $lesson['code'],
+            'title' => $lesson['title'],
+            'description' => $lesson['description'],
+            'group_name' => $lesson['group_name'],
+            'group_id' => (int) $lesson['group_id'],
+            'status' => $lesson['status'],
+            'event_date' => $lesson['event_date'],
+            'event_time' => $lesson['event_time'],
+            'duration' => (int) $lesson['duration'],
+            'late_minutes' => (int) $lesson['late_minutes'],
+            'auto_start_minutes' => (int) $lesson['auto_start_minutes'],
+            'extended_minutes' => (int) $lesson['extended_minutes'],
+            'actual_start' => $lesson['actual_start'],
+            'actual_end' => $lesson['actual_end'],
+            'created_at' => $lesson['created_at'],
+        ],
+        'students' => $students,
+        'emotions' => $emotions,
+        'emotion_stats' => $emotionStats,
+        'all_icons' => $icons,
+        'stats' => [
+            'attendance_count' => $attendanceCount,
+            'late_count' => $lateCount,
+            'total_students' => count($students),
+            'emotion_count' => count($emotions),
+        ],
+    ]);
+}
+
+// Редактирование урока
+if ($action === 'update_lesson') {
+    if (!$lessonId)
+        jsonError('Нет ID урока');
+
+    $title = trim($_POST['title'] ?? '');
+    $description = trim($_POST['description'] ?? '');
+    $event_date = $_POST['event_date'] ?? '';
+    $event_time = $_POST['event_time'] ?? '';
+    $duration = (int) ($_POST['duration'] ?? 80);
+    $group_id = (int) ($_POST['group_id'] ?? 0);
+    $auto_start_minutes = (int) ($_POST['auto_start_minutes'] ?? 5);
+    $late_minutes = (int) ($_POST['late_minutes'] ?? 10);
+
+    if (!$title || !$event_date || !$event_time || !$group_id) {
+        jsonError('Заполните обязательные поля');
+    }
+
+    if ($duration < 1 || $duration > 1440)
+        jsonError('Неверная продолжительность');
+    if ($auto_start_minutes < 0 || $auto_start_minutes > 120)
+        jsonError('Неверное время автозапуска');
+    if ($late_minutes < 0 || $late_minutes > 120)
+        jsonError('Неверное время опоздания');
+
+    try {
+        $pdo->beginTransaction();
+
+        $lesson = getLesson($pdo, $lessonId);
+        if (!$lesson) {
+            $pdo->rollBack();
+            jsonError('Урок не найден', 404);
+        }
+
+        // Обновляем событие
+        $stmt = $pdo->prepare("
+            UPDATE calendar_events
+            SET title = ?, description = ?, event_date = ?, event_time = ?, duration = ?, group_id = ?
+            WHERE id = ?
+        ");
+        $stmt->execute([$title, $description, $event_date, $event_time, $duration, $group_id, $lesson['event_id']]);
+
+        // Обновляем параметры урока
+        $stmt = $pdo->prepare("
+            UPDATE lessons
+            SET auto_start_minutes = ?, late_minutes = ?
+            WHERE id = ?
+        ");
+        $stmt->execute([$auto_start_minutes, $late_minutes, $lessonId]);
+
+        $pdo->commit();
+        jsonResponse(['success' => true, 'message' => 'Урок обновлён']);
+    } catch (PDOException $e) {
+        $pdo->rollBack();
+        jsonError('Ошибка БД: ' . $e->getMessage(), 500);
+    }
+}
+
+// Удаление урока (с событием)
+if ($action === 'delete_lesson') {
+    if (!$lessonId)
+        jsonError('Нет ID урока');
+
+    try {
+        $lesson = getLesson($pdo, $lessonId);
+        if (!$lesson)
+            jsonError('Урок не найден', 404);
+
+        $pdo->beginTransaction();
+
+        // Удаляем урок (каскадно удалит attendance и emotions)
+        $stmt = $pdo->prepare("DELETE FROM lessons WHERE id = ?");
+        $stmt->execute([$lessonId]);
+
+        // Удаляем событие
+        $stmt = $pdo->prepare("DELETE FROM calendar_events WHERE id = ?");
+        $stmt->execute([$lesson['event_id']]);
+
+        $pdo->commit();
+        jsonResponse(['success' => true, 'message' => 'Урок удалён']);
+    } catch (PDOException $e) {
+        $pdo->rollBack();
+        jsonError('Ошибка БД: ' . $e->getMessage(), 500);
+    }
+}
+
+// Сброс статуса урока (для тестирования или повторного запуска)
+if ($action === 'reset_lesson') {
+    if (!$lessonId)
+        jsonError('Нет ID урока');
+
+    try {
+        // Очищаем attendance и emotions
+        $stmt = $pdo->prepare("DELETE FROM lesson_attendance WHERE lesson_id = ?");
+        $stmt->execute([$lessonId]);
+
+        $stmt = $pdo->prepare("DELETE FROM lesson_emotions WHERE lesson_id = ?");
+        $stmt->execute([$lessonId]);
+
+        // Сбрасываем статус
+        $stmt = $pdo->prepare("
+            UPDATE lessons
+            SET status = 'created', actual_start = NULL, actual_end = NULL, extended_minutes = 0
+            WHERE id = ?
+        ");
+        $stmt->execute([$lessonId]);
+
+        jsonResponse(['success' => true, 'message' => 'Урок сброшен']);
+    } catch (PDOException $e) {
+        jsonError('Ошибка БД: ' . $e->getMessage(), 500);
+    }
+}
+
+// Генерация нового кода
+if ($action === 'regenerate_code') {
+    if (!$lessonId)
+        jsonError('Нет ID урока');
+
+    try {
+        $newCode = generateLessonCode($pdo);
+        $stmt = $pdo->prepare("UPDATE lessons SET code = ? WHERE id = ?");
+        $stmt->execute([$newCode, $lessonId]);
+
+        jsonResponse(['success' => true, 'code' => $newCode]);
+    } catch (Exception $e) {
+        jsonError('Ошибка: ' . $e->getMessage(), 500);
+    }
+}
+
+// Экспорт эмоций урока в CSV
+if ($action === 'export_emotions') {
+    if (!$lessonId)
+        jsonError('Нет ID урока');
+
+    $lesson = getLesson($pdo, $lessonId);
+    if (!$lesson)
+        jsonError('Урок не найден', 404);
+
+    $emotions = getLessonEmotions($pdo, $lessonId, 5000);
+
+    $filename = 'lesson_' . $lessonId . '_emotions_' . date('Y-m-d_H-i-s') . '.csv';
+
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="' . $filename . '"');
+    header('Pragma: no-cache');
+    header('Expires: 0');
+
+    $fp = fopen('php://output', 'w');
+    fwrite($fp, "\xEF\xBB\xBF"); // BOM
+
+    // Заголовок
+    fputcsv($fp, ['Дата/время', 'Ученик', 'Эмоция', 'Комментарий'], ';');
+
+    $labels = [
+        'good' => 'Хорошее настроение',
+        'bad' => 'Плохое настроение',
+        'sleepy' => 'Не выспался',
+        'cool' => 'Классно',
+        'dislike' => 'Не нравится',
+        'boring' => 'Скучно',
+    ];
+
+    foreach ($emotions as $e) {
+        fputcsv($fp, [
+            $e['created_at'],
+            trim($e['last_name'] . ' ' . $e['first_name'] . ' ' . $e['patronymic']),
+            $labels[$e['emotion']] ?? $e['emotion'],
+            $e['comment'] ?? '',
+        ], ';');
+    }
+
+    fclose($fp);
+    exit;
+}
 // Обновление/получение состояния урока (главный polling для учителя)
 if ($action === 'status') {
     checkLessonStatuses($pdo);
