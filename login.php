@@ -1,22 +1,32 @@
 <?php
 require_once 'db_config.php';
 
-// Если уже авторизован, перенаправляем на главную
+// Если уже авторизован — на главную
 if (isAuthenticated()) {
     header('Location: index.php');
     exit;
 }
 
 $error = '';
+$username = '';
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $inputPassword = $_POST['password'] ?? '';
-    
-    if (checkPassword($inputPassword)) {
-        $_SESSION['user_authenticated'] = true;
-        header('Location: index.php');
-        exit;
+    $username = trim($_POST['username'] ?? '');
+    $password = $_POST['password'] ?? '';
+
+    if ($username === '' || $password === '') {
+        $error = 'Введите логин и пароль';
     } else {
-        $error = 'Неверный пароль!';
+        $user = authenticateUser($pdo, $username, $password);
+        if ($user) {
+            loginUser($user);
+            header('Location: index.php');
+            exit;
+        } else {
+            $error = 'Неверный логин или пароль';
+            // Небольшая задержка против брутфорса
+            usleep(300000);
+        }
     }
 }
 ?>
@@ -27,7 +37,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Вход - Мои студенты</title>
     <link rel="icon" type="image/png" sizes="32x32" href="icon32.png">
-    <link rel="manifest" href="manifest.json">    
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <style>
         body {
@@ -37,6 +46,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             align-items: center;
             justify-content: center;
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            padding: 1rem;
         }
         .login-card {
             background: white;
@@ -44,8 +54,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             padding: 2rem 1.5rem;
             box-shadow: 0 20px 60px rgba(0,0,0,0.3);
             max-width: 400px;
-            width: 90%;
-            margin: 1rem;
+            width: 100%;
         }
         .login-icon {
             text-align: center;
@@ -59,42 +68,67 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             font-size: 1.1rem;
             font-weight: 600;
             width: 100%;
+            color: white;
+            border-radius: 12px;
+            transition: transform 0.2s, box-shadow 0.2s;
         }
         .btn-login:hover {
             transform: translateY(-2px);
-            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+            box-shadow: 0 8px 20px rgba(102,126,234,0.4);
+        }
+        .form-control {
+            padding: 12px 14px;
+            border-radius: 12px;
+            font-size: 1rem;
+        }
+        .form-control:focus {
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102,126,234,0.15);
         }
         @media (max-width: 480px) {
-            .login-card {
-                padding: 1.5rem 1rem;
-            }
-            .login-icon {
-                font-size: 3rem;
-            }
+            .login-card { padding: 1.5rem 1rem; }
+            .login-icon { font-size: 3rem; }
         }
     </style>
 </head>
 <body>
     <div class="login-card">
-        <div class="login-icon">
-            🎓
-        </div>
+        <div class="login-icon">🎓</div>
         <h3 class="text-center mb-4">Мои студенты</h3>
+
         <?php if ($error): ?>
             <div class="alert alert-danger alert-dismissible fade show" role="alert">
                 <?php echo htmlspecialchars($error); ?>
                 <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
             </div>
         <?php endif; ?>
-        <form method="POST">
+
+        <form method="POST" autocomplete="on">
             <div class="mb-3">
-                <label for="password" class="form-label">Введите пароль</label>
-                <input type="password" class="form-control form-control-lg" id="password" name="password" required autofocus>
+                <label for="username" class="form-label">Логин</label>
+                <input type="text"
+                       class="form-control"
+                       id="username"
+                       name="username"
+                       value="<?php echo htmlspecialchars($username); ?>"
+                       required
+                       autofocus
+                       autocomplete="username">
+            </div>
+            <div class="mb-3">
+                <label for="password" class="form-label">Пароль</label>
+                <input type="password"
+                       class="form-control"
+                       id="password"
+                       name="password"
+                       required
+                       autocomplete="current-password">
             </div>
             <button type="submit" class="btn btn-primary btn-login">Войти</button>
         </form>
+
         <div class="text-center mt-3">
-            <small class="text-muted">Демо-версия приложения</small>
+            <small class="text-muted">Приложение "Мои студенты"</small>
         </div>
     </div>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
