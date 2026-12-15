@@ -10,7 +10,7 @@ session_start();
 
 $host = '127.0.0.1';
 $port = '3308';
-$dbname = 'host1340522_students270426';
+$dbname = 'host1340522_students131026';
 $username = 'host1340522_user26';
 $password = 'a32d3bd4';
 

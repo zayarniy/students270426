@@ -551,7 +551,66 @@ if (!isAuthenticated()) {
 // ============================================================
 //  УПРАВЛЕНИЕ УРОКАМИ (просмотр/редактирование/удаление)
 // ============================================================
+  // Ручное переключение присутствия ученика (клик по имени)
+if ($action === 'toggle_attendance') {
+    $studentId = (int) ($_POST['student_id'] ?? 0);
+    if (!$lessonId || !$studentId) {
+        jsonError('Нет параметров');
+    }
 
+    $lesson = getLesson($pdo, $lessonId);
+    if (!$lesson) {
+        jsonError('Урок не найден', 404);
+    }
+    if ($lesson['status'] === 'finished') {
+        jsonError('Урок завершён — нельзя менять присутствие');
+    }
+
+    // Проверяем, что ученик из группы урока
+    $stmt = $pdo->prepare("SELECT id FROM students WHERE id = ? AND group_id = ?");
+    $stmt->execute([$studentId, $lesson['group_id']]);
+    if (!$stmt->fetch()) {
+        jsonError('Ученик не из этой группы');
+    }
+
+    try {
+        $stmt = $pdo->prepare("
+            SELECT id, is_late FROM lesson_attendance
+            WHERE lesson_id = ? AND student_id = ?
+        ");
+        $stmt->execute([$lessonId, $studentId]);
+        $existing = $stmt->fetch();
+
+        if ($existing) {
+            // Был отмечен — снимаем отметку
+            $stmt = $pdo->prepare("DELETE FROM lesson_attendance WHERE id = ?");
+            $stmt->execute([$existing['id']]);
+
+            // Убираем авто-иконку "late", если она была назначена автоматически
+            $stmt = $pdo->prepare("
+                DELETE FROM student_icons_history
+                WHERE student_id = ? AND event_id = ?
+                  AND assigned_by = 'Auto'
+                  AND icon_id = (SELECT id FROM icons WHERE code = 'late' LIMIT 1)
+            ");
+            $stmt->execute([$studentId, $lesson['event_id']]);
+
+            jsonResponse(['success' => true, 'is_connected' => false]);
+        } else {
+            // Отмечаем присутствие вручную
+            $stmt = $pdo->prepare("
+                INSERT INTO lesson_attendance
+                    (lesson_id, student_id, first_connected_at, last_seen_at, is_late)
+                VALUES (?, ?, NOW(), NOW(), 0)
+            ");
+            $stmt->execute([$lessonId, $studentId]);
+
+            jsonResponse(['success' => true, 'is_connected' => true]);
+        }
+    } catch (PDOException $e) {
+        jsonError('Ошибка БД: ' . $e->getMessage(), 500);
+    }
+}
 // Получить полную информацию об уроке для просмотра
 if ($action === 'view_full') {
     if (!$lessonId)

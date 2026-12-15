@@ -66,6 +66,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         }
     }
 
+  
+
     // Удаление урока
     if ($_POST['action'] === 'delete') {
         $id = intval($_POST['lesson_id']);
